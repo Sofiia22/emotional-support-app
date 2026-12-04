@@ -18,3 +18,15 @@ test('lockfile and manifest declare the same direct dependencies', () => {
   assert.deepEqual(lock.packages[''].dependencies, manifest.dependencies);
   assert.deepEqual(lock.packages[''].devDependencies, manifest.devDependencies);
 });
+
+test('optional wasm resolver dependencies and their peers are present at a shared location', () => {
+  const wasm = lock.packages['node_modules/@napi-rs/wasm-runtime'];
+  for (const name of Object.keys(wasm.peerDependencies)) {
+    assert.ok(lock.packages['node_modules/' + name], name + ' must resolve from the wasm runtime');
+  }
+  const core = lock.packages['node_modules/@emnapi/core'];
+  assert.equal(lock.packages['node_modules/@emnapi/wasi-threads'].version, core.dependencies['@emnapi/wasi-threads']);
+  const resolver = lock.packages['node_modules/@unrs/resolver-binding-wasm32-wasi'];
+  assert.equal(core.version, resolver.dependencies['@emnapi/core']);
+  assert.equal(lock.packages['node_modules/@emnapi/runtime'].version, resolver.dependencies['@emnapi/runtime']);
+});
