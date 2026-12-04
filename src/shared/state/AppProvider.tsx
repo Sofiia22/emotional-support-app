@@ -1,3 +1,4 @@
+import { WorkbooksProvider } from "@/features/workbooks/WorkbooksProvider";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   createContext,
@@ -267,7 +268,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [isReady, state],
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return <AppContext.Provider value={value}><WorkbooksProvider key={state.user?.email ?? "guest"} email={state.user?.email ?? null}>{children}</WorkbooksProvider></AppContext.Provider>;
 }
 
 export function useApp() {
