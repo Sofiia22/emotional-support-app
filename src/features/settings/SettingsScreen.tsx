@@ -1,3 +1,4 @@
+import { useWorkbooks } from "@/features/workbooks/WorkbooksProvider";
 import { Href, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, Platform, Pressable, Share, StyleSheet, Switch, View } from "react-native";
@@ -15,6 +16,7 @@ export function SettingsScreen() {
   const router = useRouter();
   const { user } = useRequireUser();
   const app = useApp();
+  const workbooks = useWorkbooks();
   const { copy, reminder, setReminder, clearWellbeingData } = app;
   const [message, setMessage] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
@@ -57,7 +59,9 @@ export function SettingsScreen() {
   };
 
   const exportData = async () => {
+    try {
     const payload = {
+      workbooks: await workbooks.exportData(),
       exportedAt: new Date().toISOString(),
       language: app.language,
       profile: app.user,
@@ -70,6 +74,7 @@ export function SettingsScreen() {
       supportRegion: app.supportRegion,
     };
     await Share.share({ title: "Plekai data", message: JSON.stringify(payload, null, 2) });
+    } catch { setMessage("Не вдалося експортувати записи. Перевір збереження зошитів і спробуй ще раз."); }
   };
 
   const adjustReminder = (deltaMinutes: number) => {
@@ -83,9 +88,12 @@ export function SettingsScreen() {
       {
         text: copy.settings.clearData,
         style: "destructive",
-        onPress: () => {
-          clearWellbeingData();
-          setMessage(copy.settings.cleared);
+        onPress: async () => {
+          try {
+            await workbooks.clear();
+            clearWellbeingData();
+            setMessage(copy.settings.cleared);
+          } catch { setMessage("Не вдалося видалити записи зошитів. Спробуй ще раз."); }
         },
       },
     ]);

@@ -1,3 +1,4 @@
+import { useRouter, type Href } from "expo-router";
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
@@ -8,6 +9,7 @@ import { useRequireUser } from "@/shared/navigation/useRequireUser";
 import { useApp } from "@/shared/state/AppProvider";
 
 export function LibraryScreen() {
+  const router = useRouter();
   const { user } = useRequireUser();
   const { copy, language, favoriteArticleIds, toggleFavoriteArticle } = useApp();
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -25,6 +27,7 @@ export function LibraryScreen() {
 
   return (
     <AppScaffold active="library" title={copy.library.title} subtitle={copy.library.subtitle}>
+      <View style={{ marginBottom: 18 }}><SoftButton title={language === "en" ? "Interactive workbooks · Ukrainian" : language === "ru" ? "Интерактивные тетради · украинский" : "Інтерактивні робочі зошити"} onPress={() => router.push("/workbooks" as Href)} /></View>
       <View style={styles.filters}>
         <Pressable
           style={[styles.filter, !favoritesOnly && styles.filterActive]}
