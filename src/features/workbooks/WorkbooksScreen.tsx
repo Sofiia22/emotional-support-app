@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useRouter, type Href } from 'expo-router';
 import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Line, Polygon } from 'react-native-svg';
+import Svg, { Line, Polygon, Text as SvgText } from 'react-native-svg';
 import { AppScaffold } from '@/components/layout/AppScaffold';
 import { AppText, SoftButton } from '@/components/ui';
 import { useRequireUser } from '@/shared/navigation/useRequireUser';
@@ -10,6 +10,7 @@ import { useApp } from '@/shared/state/AppProvider';
 import { DrawingPad } from './DrawingPad';
 import { allWorkbookSteps, workbooks, type Workbook, type WorkbookGroup, type WorkbookPage, type WorkbookStep } from './workbookContent';
 import { emptyEntry } from './workbookState';
+import { getReadingBlocks, getResumePageIndex } from './workbookPresentation';
 import { useWorkbooks } from './WorkbooksProvider';
 
 type Selection = { book: Workbook; group: WorkbookGroup; step: WorkbookStep };
@@ -98,6 +99,7 @@ function LifeWheel({ answers, change }: { answers: Record<string, string>; chang
     <Svg width="100%" height={260} viewBox="0 0 300 300" accessibilityLabel="Колесо життя за твоїми оцінками">
       {[2, 4, 6, 8, 10].map(r => <Polygon key={r} points={wheelLabels.map((_, i) => coordinate(i, r * 12)).join(' ')} fill="none" stroke="#D6C5B8" />)}
       {wheelLabels.map((_, i) => { const [x, y] = coordinate(i, 120).split(',').map(Number); return <Line key={i} x1={150} y1={150} x2={x} y2={y} stroke="#D6C5B8" />; })}
+      {wheelLabels.map((_, i) => { const [x, y] = coordinate(i, 139).split(',').map(Number); return <SvgText key={`label-${i}`} x={x} y={y + 4} textAnchor="middle" fontSize={14} fill="#71564A">{i + 1}</SvgText>; })}
       <Polygon points={wheelLabels.map((_, i) => coordinate(i, Number(answers[`wheel-${i}`] || 0) * 12)).join(' ')} fill="rgba(132,99,86,0.25)" stroke="#846356" strokeWidth={2} />
     </Svg>
     {wheelLabels.map((label, i) => <Rating key={label} label={`${i + 1}. ${label}`} value={answers[`wheel-${i}`] || ''} onChange={v => change(`wheel-${i}`, v)} />)}
@@ -106,17 +108,24 @@ function LifeWheel({ answers, change }: { answers: Record<string, string>; chang
 function StepEditor({ selection: { book, group, step }, onClose }: { selection: Selection; onClose: () => void }) {
   const { data, update, exportData } = useWorkbooks();
   const entry = data.entries[step.id] ?? emptyEntry();
-  const [pageIndex, setPageIndex] = useState(0);
+  const [pageIndex, setPageIndex] = useState(() => getResumePageIndex(step.pages, entry.pageId));
   const [showDrawing, setShowDrawing] = useState(entry.drawing.length > 0);
   const [closing, setClosing] = useState(false);
+  const [closeError, setCloseError] = useState('');
   const page = step.pages[pageIndex];
-  const change = (key: string, value: string) => update(step.id, { answers: { ...entry.answers, [key]: value } });
+  const change = (key: string, value: string) => update(step.id, current => ({ answers: { ...current.answers, [key]: value } }));
+  const changePage = (index: number) => { update(step.id, { pageId: step.pages[index].id }); setPageIndex(index); };
   const close = async (complete = false) => {
     if (closing) return;
     setClosing(true);
+    setCloseError('');
     if (complete) update(step.id, { completed: true });
     try { await exportData(); onClose(); }
-    catch { Alert.alert('Записи ще не збережено', 'Натисни «Повторити збереження» і спробуй закрити завдання ще раз.'); }
+    catch {
+      const message = 'Натисни «Повторити збереження» і спробуй закрити завдання ще раз.';
+      setCloseError(message);
+      if (Platform.OS !== 'web') Alert.alert('Записи ще не збережено', message);
+    }
     finally { setClosing(false); }
   };
   return <Modal animationType="slide" onRequestClose={() => { void close(); }}>
@@ -124,19 +133,15 @@ function StepEditor({ selection: { book, group, step }, onClose }: { selection: 
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.editorHeader}><AppText style={styles.headerTitle}>{group.title} · Крок {step.number}</AppText><Pressable accessibilityRole="button" disabled={closing} onPress={() => { void close(); }} style={styles.close}><AppText>Закрити</AppText></Pressable></View>
         <SaveStatus />
+        {closeError ? <AppText accessibilityRole="alert" style={styles.notice}>{closeError}</AppText> : null}
         <ScrollView key={pageIndex} contentContainerStyle={styles.editorContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <AppText variant="h2">{step.title}</AppText>
           {pageIndex === 0 && book.number === 1 && <Rating label="Як я почуваюся зараз (1–10 за шкалою зошита)" value={entry.answers.before || ''} onChange={v => change('before', v)} />}
           {pageIndex === 0 && (book.number === 2 || book.number === 3) && <Answer label="Одне слово про те, що зараз усередині" value={entry.answers.before || ''} onChange={v => change('before', v)} />}
           <AppText style={styles.detail}>Авторський текст · PDF, сторінка {page.pdfPage} · {pageIndex + 1} із {step.pages.length}</AppText>
-          <View style={styles.list}>{page.text.split(/(?=^☐)/m).map((part, partIndex) => {
-            if (!part.startsWith('☐')) return <AppText key={partIndex} selectable style={styles.body}>{part}</AppText>;
-            const newline = part.indexOf('\n');
-            const first = newline < 0 ? part : part.slice(0, newline);
-            const previousChoices = step.pages.slice(0, pageIndex).reduce((sum, p) => sum + p.text.split('\n').filter(l => l.startsWith('☐')).length, 0);
-            const choiceIndex = previousChoices + page.text.split(/(?=^☐)/m).slice(0, partIndex).filter(p => p.startsWith('☐')).length;
-            return <View key={partIndex}><Pressable accessibilityRole="checkbox" accessibilityState={{ checked: entry.choices.includes(choiceIndex) }} onPress={() => update(step.id, { choices: entry.choices.includes(choiceIndex) ? entry.choices.filter(v => v !== choiceIndex) : [...entry.choices, choiceIndex] })} style={styles.choice}><AppText>{entry.choices.includes(choiceIndex) ? '☑' : '☐'} {first.slice(1).trim()}</AppText></Pressable>{newline >= 0 && <AppText selectable style={styles.body}>{part.slice(newline + 1)}</AppText>}</View>;
-          })}</View>
+          <View style={styles.list}>{getReadingBlocks(step.pages, pageIndex).map((block, i) => block.kind === 'text'
+            ? <AppText key={`text-${i}`} selectable style={styles.body}>{block.text}</AppText>
+            : <Pressable key={`choice-${block.index}`} accessibilityRole="checkbox" accessibilityState={{ checked: entry.choices.includes(block.index) }} onPress={() => update(step.id, current => ({ choices: current.choices.includes(block.index) ? current.choices.filter(v => v !== block.index) : [...current.choices, block.index] }))} style={styles.choice}><AppText>{entry.choices.includes(block.index) ? '☑' : '☐'} {block.text}</AppText></Pressable>)}</View>
           {step.id === 'b4-s1-k1' && pageIndex === 1 && <LifeWheel answers={entry.answers} change={change} />}
           <Answer label="Мої записи до завдань на цій сторінці" value={entry.answers[`page-${page.id}`] || ''} onChange={v => change(`page-${page.id}`, v)} />
           {pageIndex === step.pages.length - 1 && <>
@@ -150,7 +155,7 @@ function StepEditor({ selection: { book, group, step }, onClose }: { selection: 
             {entry.completed && <SoftButton title="Позначити як незавершений" variant="secondary" onPress={() => update(step.id, { completed: false })} />}
             <SoftButton disabled={closing} title="Зберегти й завершити крок" onPress={() => { void close(true); }} />
           </>}
-          <View style={styles.row}><SoftButton title="← Назад" variant="secondary" disabled={pageIndex === 0} onPress={() => setPageIndex(i => i - 1)} /><SoftButton title="Далі →" disabled={pageIndex >= step.pages.length - 1} onPress={() => setPageIndex(i => i + 1)} /></View>
+          <View style={styles.row}><SoftButton title="← Назад" variant="secondary" disabled={pageIndex === 0} onPress={() => changePage(pageIndex - 1)} /><SoftButton title="Далі →" disabled={pageIndex >= step.pages.length - 1} onPress={() => changePage(pageIndex + 1)} /></View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

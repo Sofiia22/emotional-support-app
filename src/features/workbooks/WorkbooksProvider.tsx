@@ -1,12 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { createWriteQueue, decodeWorkbooks, emptyWorkbooks, withEntry, workbookStorageKey, type StepEntry, type WorkbookState } from './workbookState';
+import { createWriteQueue, decodeWorkbooks, emptyWorkbooks, withEntry, workbookStorageKey, type EntryUpdate, type WorkbookState } from './workbookState';
 
 type Status = 'loading' | 'saved' | 'saving' | 'error' | 'load-error';
 type Value = {
   data: WorkbookState;
   status: Status;
-  update: (id: string, patch: Partial<StepEntry>) => void;
+  update: (id: string, patch: EntryUpdate) => void;
   resume: (id: string) => void;
   retry: () => void;
   clear: () => Promise<void>;
@@ -42,7 +42,7 @@ export function WorkbooksProvider({ email, children }: { email: string | null; c
     result.then(() => { if (current === revision.current) setStatus('saved'); }, () => { if (current === revision.current) setStatus('error'); });
     return result;
   };
-  const update = (id: string, patch: Partial<StepEntry>) => { void persist(withEntry(ref.current, id, patch)).catch(() => {}); };
+  const update = (id: string, patch: EntryUpdate) => { void persist(withEntry(ref.current, id, patch)).catch(() => {}); };
   return <Context.Provider value={{
     data, status, update,
     resume: id => { void persist({ ...ref.current, lastStepId: id }).catch(() => {}); },

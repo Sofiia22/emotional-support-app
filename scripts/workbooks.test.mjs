@@ -67,3 +67,69 @@ test('failed saves reject and retry persists the latest draft', async () => {
   fail = false; await queue.save(draft); await queue.flush();
   assert.deepEqual(decodeWorkbooks(saved), draft);
 });
+
+test('every source checkbox becomes a separate control, including inline options', async () => {
+  const { getReadingBlocks } = await import('../src/features/workbooks/workbookPresentation.ts');
+  let inlineRows = 0;
+  for (const book of books) for (const group of book.groups) for (const step of group.steps) {
+    const controls = step.pages.flatMap((_, i) => getReadingBlocks(step.pages, i).filter(b => b.kind === 'choice'));
+    const sourceCount = step.pages.reduce((sum, p) => sum + (p.text.match(/☐/g)?.length ?? 0), 0);
+    assert.equal(controls.length, sourceCount, step.id);
+    assert.equal(step.choices.length, sourceCount, step.id);
+    assert.deepEqual(controls.map(c => c.index), Array.from({ length: sourceCount }, (_, i) => i));
+    assert.ok(controls.every(c => c.text && !c.text.includes('☐')));
+    inlineRows += step.pages.filter(p => /☐[^\n]*☐/.test(p.text)).length;
+  }
+  assert.ok(inlineRows > 0);
+  const pages = [{ id: 'a', text: 'Завдання: ☐ так ☐ ні\nПоясни свою відповідь.' }, { id: 'b', text: '☐ наступний пункт' }];
+  assert.deepEqual(getReadingBlocks(pages, 0).filter(b => b.kind === 'choice').map(b => b.text), ['так', 'ні']);
+  assert.equal(getReadingBlocks(pages, 1).find(b => b.kind === 'choice').index, 2);
+});
+
+test('all 40 old/new path comparisons preserve the separate column texts', () => {
+  const pages = books[3].groups.flatMap(g => g.steps.flatMap(s => s.pages));
+  const comparisons = pages.filter(p => p.text.includes('Старий шлях'));
+  assert.equal(comparisons.length, 40);
+  for (const page of comparisons) {
+    assert.match(page.text, /Старий шлях\n☐[^\n☐]+\n\nНовий шлях\n☐[^\n☐]+\n/);
+    assert.doesNotMatch(page.text, /Старий шлях Новий шлях/);
+  }
+  const first = comparisons.find(p => p.pdfPage === 13);
+  assert.ok(first.text.includes('☐ Я можу й далі не дивитися на те, що болить у моєму житті.'));
+  assert.ok(first.text.includes('☐ Я обираю чесно побачити свою точку А і зробити від неї один крок.'));
+});
+
+test('resume restores a saved page and remains compatible with older entries', async () => {
+  const { getResumePageIndex } = await import('../src/features/workbooks/workbookPresentation.ts');
+  const step = books[2].groups[0].steps[0];
+  const state = withEntry(emptyWorkbooks(), step.id, { pageId: step.pages[2].id });
+  const restored = decodeWorkbooks(JSON.stringify(state));
+  assert.equal(getResumePageIndex(step.pages, restored.entries[step.id].pageId), 2);
+  assert.equal(getResumePageIndex(step.pages), 0);
+  assert.equal(getResumePageIndex(step.pages, 'missing-page'), 0);
+});
+
+test('rapid updates to different answers do not replace earlier answers or choices', () => {
+  let state = withEntry(emptyWorkbooks(), 'b1-s1-k1', { choices: [2] });
+  state = withEntry(state, 'b1-s1-k1', entry => ({ answers: { ...entry.answers, first: 'Перша відповідь' } }));
+  state = withEntry(state, 'b1-s1-k1', entry => ({ answers: { ...entry.answers, second: 'Друга відповідь' } }));
+  assert.deepEqual(state.entries['b1-s1-k1'].answers, { first: 'Перша відповідь', second: 'Друга відповідь' });
+  assert.deepEqual(state.entries['b1-s1-k1'].choices, [2]);
+});
+
+test('flush also waits for edits queued while the previous save is in flight', async () => {
+  let releaseFirst, releaseSecond;
+  const firstGate = new Promise(resolve => { releaseFirst = resolve; });
+  const secondGate = new Promise(resolve => { releaseSecond = resolve; });
+  let count = 0, flushed = false;
+  const queue = createWriteQueue(async () => { count += 1; await (count === 1 ? firstGate : secondGate); });
+  const first = queue.save(emptyWorkbooks());
+  const flush = queue.flush().then(() => { flushed = true; });
+  await Promise.resolve();
+  const second = queue.save(withEntry(emptyWorkbooks(), 'b1-s1-k1', { answers: { last: 'Остання правка' } }));
+  releaseFirst(); await first;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(flushed, false);
+  releaseSecond(); await Promise.all([second, flush]);
+  assert.equal(flushed, true);
+});

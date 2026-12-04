@@ -4,6 +4,7 @@ export type StepEntry = {
   choices: number[];
   drawing: Point[][];
   completed: boolean;
+  pageId?: string;
   updatedAt: string;
 };
 export type WorkbookState = {
@@ -21,12 +22,15 @@ export function decodeWorkbooks(raw: string | null): WorkbookState {
   const data = JSON.parse(raw);
   if (data.version !== 1 || !data.entries || typeof data.entries !== 'object' || Array.isArray(data.entries) || (data.lastStepId !== null && typeof data.lastStepId !== 'string')) throw new Error('Invalid workbook data');
   for (const entry of Object.values(data.entries) as StepEntry[]) {
-    if (!entry || !entry.answers || typeof entry.answers !== 'object' || Array.isArray(entry.answers) || Object.values(entry.answers).some(v => typeof v !== 'string') || typeof entry.completed !== 'boolean' || typeof entry.updatedAt !== 'string' || !Array.isArray(entry.choices) || entry.choices.some(v => !Number.isInteger(v) || v < 0) || !Array.isArray(entry.drawing) || entry.drawing.some(stroke => !Array.isArray(stroke) || stroke.some(p => !p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1))) throw new Error('Invalid workbook entry');
+    if (!entry || !entry.answers || typeof entry.answers !== 'object' || Array.isArray(entry.answers) || Object.values(entry.answers).some(v => typeof v !== 'string') || typeof entry.completed !== 'boolean' || typeof entry.updatedAt !== 'string' || (entry.pageId !== undefined && typeof entry.pageId !== 'string') || !Array.isArray(entry.choices) || entry.choices.some(v => !Number.isInteger(v) || v < 0) || !Array.isArray(entry.drawing) || entry.drawing.some(stroke => !Array.isArray(stroke) || stroke.some(p => !p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1))) throw new Error('Invalid workbook entry');
   }
   return data;
 }
 
-export function withEntry(state: WorkbookState, id: string, patch: Partial<StepEntry>): WorkbookState {
+export type EntryUpdate = Partial<StepEntry> | ((entry: StepEntry) => Partial<StepEntry>);
+export function withEntry(state: WorkbookState, id: string, update: EntryUpdate): WorkbookState {
+  const previous = state.entries[id] ?? emptyEntry();
+  const patch = typeof update === 'function' ? update(previous) : update;
   return { ...state, lastStepId: id, entries: { ...state.entries, [id]: { ...(state.entries[id] ?? emptyEntry()), ...patch, updatedAt: new Date().toISOString() } } };
 }
 
@@ -39,6 +43,9 @@ export function createWriteQueue(write: (value: string) => Promise<void>) {
       tail = tail.catch(() => {}).then(() => write(serialized));
       return tail;
     },
-    flush: () => tail,
+    async flush() {
+      let current: Promise<void>;
+      do { current = tail; await current; } while (current !== tail);
+    },
   };
 }
