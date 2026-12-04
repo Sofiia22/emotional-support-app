@@ -1,7 +1,7 @@
 import { useWorkbooks } from "@/features/workbooks/WorkbooksProvider";
 import { Href, useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Platform, Pressable, Share, StyleSheet, Switch, View } from "react-native";
+import { Modal, Platform, Pressable, Share, StyleSheet, Switch, View } from "react-native";
 
 import { AppScaffold } from "@/components/layout/AppScaffold";
 import { AppText, SoftButton } from "@/components/ui";
@@ -20,6 +20,8 @@ export function SettingsScreen() {
   const { copy, reminder, setReminder, clearWellbeingData } = app;
   const [message, setMessage] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
+  const [isClearOpen, setIsClearOpen] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
 
   if (!user) return null;
 
@@ -82,21 +84,20 @@ export function SettingsScreen() {
     applyReminder(reminder.enabled, next.hour, next.minute);
   };
 
-  const confirmClear = () => {
-    Alert.alert(copy.settings.clearTitle, copy.settings.clearMessage, [
-      { text: copy.common.cancel, style: "cancel" },
-      {
-        text: copy.settings.clearData,
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await workbooks.clear();
-            clearWellbeingData();
-            setMessage(copy.settings.cleared);
-          } catch { setMessage("Не вдалося видалити записи зошитів. Спробуй ще раз."); }
-        },
-      },
-    ]);
+  const clearData = async () => {
+    if (isClearing) return;
+    setIsClearing(true);
+    try {
+      await workbooks.clear();
+      clearWellbeingData();
+      setMessage(copy.settings.cleared);
+      setIsClearOpen(false);
+    } catch {
+      setMessage("Не вдалося видалити записи зошитів. Спробуй ще раз.");
+      setIsClearOpen(false);
+    } finally {
+      setIsClearing(false);
+    }
   };
 
   return (
@@ -177,9 +178,19 @@ export function SettingsScreen() {
             onPress={() => router.push("/privacy" as Href)}
           />
           <SoftButton title={copy.settings.exportData} variant="secondary" onPress={exportData} />
-          <SoftButton title={copy.settings.clearData} variant="secondary" onPress={confirmClear} />
+          <SoftButton title={copy.settings.clearData} variant="secondary" onPress={() => setIsClearOpen(true)} />
         </View>
       </View>
+      <Modal transparent animationType="fade" visible={isClearOpen} onRequestClose={() => { if (!isClearing) setIsClearOpen(false); }}>
+        <View style={{ flex: 1, justifyContent: "center", padding: 24, backgroundColor: "rgba(72,54,47,0.4)" }}>
+          <View accessibilityViewIsModal style={{ width: "100%", maxWidth: 480, alignSelf: "center", padding: 24, gap: 18, borderRadius: 24, backgroundColor: "#FFF9F4" }}>
+            <AppText variant="h2">{copy.settings.clearTitle}</AppText>
+            <AppText>{copy.settings.clearMessage}</AppText>
+            <SoftButton title={copy.common.cancel} variant="secondary" disabled={isClearing} onPress={() => setIsClearOpen(false)} />
+            <SoftButton title={copy.settings.clearData} disabled={isClearing} isLoading={isClearing} onPress={() => { void clearData(); }} />
+          </View>
+        </View>
+      </Modal>
     </AppScaffold>
   );
 }

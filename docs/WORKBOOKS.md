@@ -93,3 +93,18 @@ Before release, install dependencies, run `npx tsc --noEmit`, `npm run lint`,
 `npm test`, then test on iOS, Android and web: keyboard entry, persistence across
 restart, drawing vs scrolling, resume, switch local profiles, export, clear, and
 storage-failure retry. Confirm life-wheel labels with the original PDF.
+
+## Runtime dependency and web confirmation fixes
+
+The root lockfile previously resolved `expo-asset` 57.0.15 even though Expo
+54.0.37 bundles `~12.0.13`. Pin the direct dependency to `~12.0.13`, promote the
+already-locked 12.0.13 package, and remove the SDK57-only dependency subtree.
+New tests check the native dependency family and manifest/lock consistency.
+
+Settings uses an explicit confirmation modal for data clearing on web and native;
+React Native Web does not implement the native `Alert.alert` confirmation flow.
+The modal waits for workbook deletion and blocks repeat submits while clearing.
+
+These changes were prepared after the local execution host disconnected. Earlier
+16-test/lint/typecheck/web-export results apply to the preceding revision. The
+new revision requires a fresh full CI run; no phone test is claimed.
