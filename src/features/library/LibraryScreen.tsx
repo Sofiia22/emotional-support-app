@@ -1,6 +1,8 @@
+import { EBookReader } from "@/features/reader/EBookReader";
+import { articleBook } from "@/features/reader/readerCatalog";
 import { useRouter, type Href } from "expo-router";
 import { useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { AppScaffold } from "@/components/layout/AppScaffold";
 import { AppText, SoftButton } from "@/components/ui";
@@ -27,7 +29,7 @@ export function LibraryScreen() {
 
   return (
     <AppScaffold active="library" title={copy.library.title} subtitle={copy.library.subtitle}>
-      <View style={{ marginBottom: 18 }}><SoftButton title={language === "en" ? "Interactive workbooks · Ukrainian" : language === "ru" ? "Интерактивные тетради · украинский" : "Інтерактивні робочі зошити"} onPress={() => router.push("/workbooks" as Href)} /></View>
+      <View style={{ marginBottom: 18 }}><SoftButton title={language === "en" ? "Interactive workbooks · Ukrainian" : language === "ru" ? "Интерактивные тетради · украинский" : "Книги та інтерактивні зошити"} onPress={() => router.push("/workbooks" as Href)} /></View>
       <View style={styles.filters}>
         <Pressable
           style={[styles.filter, !favoritesOnly && styles.filterActive]}
@@ -95,36 +97,7 @@ export function LibraryScreen() {
         <AppText style={styles.disclaimerText}>{copy.library.disclaimer}</AppText>
       </View>
 
-      <Modal
-        transparent
-        animationType="slide"
-        visible={selected !== null}
-        onRequestClose={() => setSelected(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.readerCard}>
-            {selected ? (
-              <>
-                <ScrollView showsVerticalScrollIndicator={false}>
-                  <AppText style={styles.readerIcon}>{selected.icon}</AppText>
-                  <AppText style={styles.readerTitle}>{selected.content[language].title}</AppText>
-                  {selected.content[language].body.map((paragraph) => (
-                    <AppText key={paragraph} style={styles.paragraph}>{paragraph}</AppText>
-                  ))}
-                </ScrollView>
-                <View style={styles.readerActions}>
-                  <SoftButton
-                    title={favoriteArticleIds.includes(selected.id) ? copy.library.unfavorite : copy.library.favorite}
-                    variant="secondary"
-                    onPress={() => toggleFavoriteArticle(selected.id)}
-                  />
-                  <SoftButton title={copy.common.close} onPress={() => setSelected(null)} />
-                </View>
-              </>
-            ) : null}
-          </View>
-        </View>
-      </Modal>
+      {selected && <EBookReader book={articleBook(selected.id, language)!} onClose={() => setSelected(null)} />}
     </AppScaffold>
   );
 }

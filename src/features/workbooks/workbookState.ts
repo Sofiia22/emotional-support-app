@@ -35,10 +35,10 @@ export function withEntry(state: WorkbookState, id: string, update: EntryUpdate)
 }
 
 // All writes, including clear, are ordered; older saves can never overwrite newer work.
-export function createWriteQueue(write: (value: string) => Promise<void>) {
+export function createWriteQueue<T = WorkbookState>(write: (value: string) => Promise<void>) {
   let tail: Promise<void> = Promise.resolve();
   return {
-    save(data: WorkbookState) {
+    save(data: T) {
       const serialized = JSON.stringify(data);
       tail = tail.catch(() => {}).then(() => write(serialized));
       return tail;

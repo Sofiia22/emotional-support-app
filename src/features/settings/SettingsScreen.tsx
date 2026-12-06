@@ -1,3 +1,4 @@
+import { useReader } from "@/features/reader/ReaderProvider";
 import { useWorkbooks } from "@/features/workbooks/WorkbooksProvider";
 import { Href, useRouter } from "expo-router";
 import { useState } from "react";
@@ -17,6 +18,7 @@ export function SettingsScreen() {
   const { user } = useRequireUser();
   const app = useApp();
   const workbooks = useWorkbooks();
+  const reader = useReader();
   const { copy, reminder, setReminder, clearWellbeingData } = app;
   const [message, setMessage] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
@@ -64,6 +66,7 @@ export function SettingsScreen() {
     try {
     const payload = {
       workbooks: await workbooks.exportData(),
+      reading: await reader.exportData(),
       exportedAt: new Date().toISOString(),
       language: app.language,
       profile: app.user,
@@ -89,6 +92,7 @@ export function SettingsScreen() {
     setIsClearing(true);
     try {
       await workbooks.clear();
+      await reader.clear();
       clearWellbeingData();
       setMessage(copy.settings.cleared);
       setIsClearOpen(false);

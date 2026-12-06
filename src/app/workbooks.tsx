@@ -1,1 +1,1 @@
-export { WorkbooksScreen as default } from '@/features/workbooks/WorkbooksScreen';
+export { BookshelfScreen as default } from '@/features/reader/BookshelfScreen';

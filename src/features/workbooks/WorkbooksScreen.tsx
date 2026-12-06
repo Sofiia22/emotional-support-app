@@ -16,12 +16,12 @@ import { useWorkbooks } from './WorkbooksProvider';
 type Selection = { book: Workbook; group: WorkbookGroup; step: WorkbookStep };
 const wheelLabels = ['Тіло і здоров’я', 'Сон і відпочинок', 'Близькі люди', 'Друзі й спілкування', 'Праця, справа, навчання', 'Дім і побут', 'Віра і стосунки з Богом', 'Радість і те, що мене наповнює'];
 
-export function WorkbooksScreen() {
+export function WorkbooksScreen({ initialBookId, onBackToBooks }: { initialBookId?: string; onBackToBooks?: () => void } = {}) {
   const { user, isReady } = useRequireUser();
   const { language } = useApp();
   const router = useRouter();
   const { data, status, retry, resume } = useWorkbooks();
-  const [book, setBook] = useState<Workbook | null>(null);
+  const [book, setBook] = useState<Workbook | null>(() => workbooks.find(b => b.id === initialBookId) ?? null);
   const [group, setGroup] = useState<WorkbookGroup | null>(null);
   const [selected, setSelected] = useState<Selection | null>(null);
   const [reading, setReading] = useState<'intro' | 'closing' | null>(null);
@@ -36,6 +36,7 @@ export function WorkbooksScreen() {
   };
   const count = (steps: WorkbookStep[]) => steps.filter(s => data.entries[s.id]?.completed).length;
   return <AppScaffold active="library" title="Робочі зошити" subtitle="Проходячи долиною болю · Юлія Санько">
+    <>{onBackToBooks && <SoftButton title="← До книжкової полиці" variant="secondary" onPress={onBackToBooks} />}</>
     <SoftButton title={book ? '← Усі зошити' : '← Бібліотека'} variant="secondary" onPress={() => { if (book) { setBook(null); setGroup(null); setReading(null); } else router.push('/library' as Href); }} />
     <AppText style={styles.notice}>Відповіді й малюнки зберігаються на цьому пристрої. Після видалення додатка вони можуть бути втрачені. У налаштуваннях можна експортувати свої записи.</AppText>
     {language !== 'uk' && <AppText style={styles.notice}>Зошити доступні українською мовою оригіналу.</AppText>}

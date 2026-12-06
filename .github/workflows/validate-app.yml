@@ -32,7 +32,19 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      - run: npx expo export --platform web --output-dir dist
+      - run: npm run export:web
+      - run: npx expo export --platform ios --output-dir dist-ios
+      - run: npx expo export --platform android --output-dir dist-android
+      - name: Install pinned browser test runner
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit playwright@1.56.1
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node scripts/check-reader-browser.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reader-browser-results
+          path: test-results/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: plekai-web-build
