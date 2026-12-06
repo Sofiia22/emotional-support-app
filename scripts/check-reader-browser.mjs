@@ -40,6 +40,8 @@ try{
    await frame.locator('mark').first().click();
    await frame.locator('[data-action=selection-note]').click();
    await page.getByRole('textbox',{name:'Текст нотатки'}).fill('Моя збережена думка 💛');
+   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('plekai.reader.v1.reader-test%40example.invalid'))?.records.some(r=>r.note==='Моя збережена думка 💛'));
+   console.log(name+' note persisted');
    await page.getByRole('button',{name:'Готово',exact:true}).click();
    await frame.locator('.note-icon').first().waitFor();
    await page.screenshot({path:`test-results/reader-${name}.png`});
@@ -68,6 +70,6 @@ try{
    assert.equal(errors.length,0,errors.join('\n'));
    console.log(`PASS ${name}: pagination, selection, highlight, note, bookmark, reflow, themes, restart, source link, exercises`);
    await context.close();
-  }catch(error){if(page)await page.screenshot({path:`test-results/failed-${name}.png`});throw error;}finally{await browser.close();}
+  }catch(error){if(page){console.log('DIAGNOSTICS',JSON.stringify(await page.evaluate(()=>({records:localStorage.getItem('plekai.reader.v1.reader-test%40example.invalid'),iframes:document.querySelectorAll('iframe').length,text:document.body.innerText.slice(-2000)}))));for(const f of page.frames().slice(1)){console.log('FRAME',JSON.stringify(await f.evaluate(()=>({marks:document.querySelectorAll('mark').length,notes:document.querySelectorAll('.note-icon').length,progress:document.getElementById('progress')?.textContent,text:document.body.innerText.slice(-300)})).catch(e=>({error:e.message}))));}}if(page)await page.screenshot({path:`test-results/failed-${name}.png`});throw error;}finally{await browser.close();}
  }
 }finally{await new Promise(r=>server.close(r));}

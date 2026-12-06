@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText, SoftButton } from '@/components/ui';
@@ -20,9 +20,7 @@ function LoadedReader({book,onClose,recordId}:ReaderProps) {
   const html=useMemo(()=>readerDocument(initial),[initial]);
   const records=reader.data.records.filter(r=>r.bookId===book.id);
   const [bridgeReady,setBridgeReady]=useState(0);
-  const outgoing=JSON.stringify({records,revision:bridgeReady});
-  const [sync,setSync]=useState(outgoing);
-  useEffect(()=>{const timer=setTimeout(()=>setSync(outgoing),250);return()=>clearTimeout(timer);},[outgoing]);
+  const sync=JSON.stringify({records,revision:bridgeReady});
   const close=async()=>{try{await reader.flush();onClose();return true;}catch{setCloseError(true);return false;}};
   const receive=(raw:string)=>{try{
     const message=JSON.parse(raw);if(message.bookId!==book.id||typeof message.payload!=='object')return;
