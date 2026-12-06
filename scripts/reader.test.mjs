@@ -41,7 +41,7 @@ test('saved-space search combines book, type, color and date filters, including 
  assert.deepEqual(filterReaderRecords([a,b],books,{query:'думка',kind:'note',color:'blue',bookId:book.id}),[a]);assert.deepEqual(filterReaderRecords([a,b],books,{}),[b,a]);assert.deepEqual(filterReaderRecords([a,b],books,{ascending:true}),[a,b]);
 });
 test('autosave queue keeps rapid note edits and clear ordered, with an explicit retry after failure',async()=>{
- let value='',fail=true;const q=createWriteQueue(async s=>{if(fail){fail=false;throw Error('disk');}value=s;});const s=defaultReaderState();s.records=[newReaderRecord(book,'note',anchor)];await assert.rejects(q.save(s));s.records[0].note='останній текст';await q.save(s);assert.equal(JSON.parse(value).records[0].note,'останній текст');await q.save(defaultReaderState());await q.flush();assert.deepEqual(JSON.parse(value),defaultReaderState());
+ let value='',fail=true;const q=createWriteQueue(async s=>{if(fail){fail=false;throw Error('disk');}value=s;});const s=defaultReaderState();s.records=[newReaderRecord(book,'note',anchor)];await assert.rejects(q.save(s));await q.retry();assert.equal(JSON.parse(value).records.length,1);s.records[0].note='останній текст';await q.save(s);assert.equal(JSON.parse(value).records[0].note,'останній текст');await q.save(defaultReaderState());await q.flush();assert.deepEqual(JSON.parse(value),defaultReaderState());
 });
 test('the isolated engine is standalone executable JS and embedded source cannot terminate its script',()=>{
  assert.doesNotThrow(()=>new Script('('+readerEngine+')'));

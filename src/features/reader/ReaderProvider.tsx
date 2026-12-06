@@ -30,7 +30,7 @@ export function ReaderProvider({ email, children }: { email: string | null; chil
   useEffect(() => {
     let active = true;
     ready.current = false; setStatus('loading');
-    (async () => { if (queue) await queue.flush(); return key ? AsyncStorage.getItem(key) : null; })()
+    (async () => { if (queue) { try { await queue.flush(); } catch (error) { if (attempt > 0) await queue.retry(); else throw error; } } return key ? AsyncStorage.getItem(key) : null; })()
       .then(raw => { const next = decodeReaderState(raw); if (active) { current.current = next; setData(next); ready.current = true; setStatus('saved'); } })
       .catch(() => { if (active) setStatus('load-error'); });
     return () => { active = false; };

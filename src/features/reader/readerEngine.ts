@@ -73,8 +73,8 @@ export const readerEngine = `function engine(initial) {
     }
     function progress() { saved = currentPoint(); const marked = records.some(r=>r.kind==='bookmark'&&r.anchor.start.blockId===saved.blockId&&Math.abs(r.anchor.start.offset-saved.offset)<2); doc.querySelector('[data-action=bookmark]').textContent=marked?'♥ Закладка':'♡ Закладка'; doc.getElementById('progress').textContent = \`\${page + 1} / \${total} · \${Math.round((page + 1) / total * 100)}%\`; send('position', { point: saved, page: page + 1, pages: total, percent: (page + 1) / total * 100 }); }
     function go(n) { page = Math.max(0, Math.min(total - 1, n)); pages.style.transform = \`translateX(\${-page * width}px)\`; requestAnimationFrame(progress); }
-    function jump(point) { pages.style.transform = 'none'; const r = rect(point); page = r ? Math.floor(Math.max(0, r.left - pages.getBoundingClientRect().left) / width) : 0; go(page); }
-    function layout() { doc.body.className = prefs.theme + (prefs.controlsHidden ? ' quiet' : ''); viewport.style.top = (prefs.controlsHidden ? 20 : doc.getElementById('top').offsetHeight + 12) + 'px'; viewport.style.bottom = (prefs.controlsHidden ? 20 : doc.getElementById('bottom').offsetHeight + 12) + 'px'; width = viewport.clientWidth; pages.style.width = width + 'px'; pages.style.columnWidth = width + 'px'; pages.style.fontSize = prefs.fontSize + 'px'; doc.body.className = prefs.theme + (prefs.controlsHidden ? ' quiet' : ''); doc.getElementById('restore').hidden = !prefs.controlsHidden; requestAnimationFrame(() => { total = Math.max(1, Math.ceil(pages.scrollWidth / width)); if (saved)
+    function jump(point) { pages.style.transition='none';pages.style.transform = 'none'; const r = rect(point); page = r ? Math.floor(Math.max(0, r.left - pages.getBoundingClientRect().left) / width) : 0; go(page);requestAnimationFrame(()=>{pages.style.transition='';}); }
+    function layout() { doc.body.className = prefs.theme + (prefs.controlsHidden ? ' quiet' : ''); viewport.style.top = (prefs.controlsHidden ? 20 : doc.getElementById('top').offsetHeight + 12) + 'px'; viewport.style.bottom = (prefs.controlsHidden ? 20 : doc.getElementById('bottom').offsetHeight + 12) + 'px'; width = viewport.clientWidth; pages.style.width = width + 'px'; pages.style.columnWidth = width + 'px'; pages.style.fontSize = prefs.fontSize + 'px'; doc.body.className = prefs.theme + (prefs.controlsHidden ? ' quiet' : ''); doc.getElementById('restore').hidden = !prefs.controlsHidden;doc.querySelector('[data-action=theme]').textContent='◐ '+({light:'Світла',sepia:'Сепія',dark:'Темна'})[prefs.theme]; requestAnimationFrame(() => { total = Math.max(1, Math.ceil(pages.scrollWidth / width)); if (saved)
         jump(saved);
     else
         go(page); }); }
@@ -105,26 +105,20 @@ export const readerEngine = `function engine(initial) {
                     if (r.anchor.end.blockId === b.id)
                         boundaries.add(r.anchor.end.offset);
                 }
+                function appendNotes(at) {
+                    for (const record of relevant.filter(r=>r.note&&r.anchor.end.blockId===b.id&&r.anchor.end.offset===at)) {
+                        const icon=doc.createElement('button');icon.textContent='✎';icon.className='note-icon';icon.dataset.decoration='true';icon.setAttribute('aria-label','Відкрити нотатку');icon.onclick=()=>send('edit',{id:record.id});p.append(icon);
+                    }
+                }
                 const cuts = [...boundaries].sort((a, b) => a - b);
+                appendNotes(0);
                 for (let i = 0; i < cuts.length - 1; i++) {
                     const a = cuts[i], z = cuts[i + 1];
                     const r = relevant.slice().reverse().find(r => r.kind === 'highlight' && (r.anchor.start.blockId !== b.id || r.anchor.start.offset <= a) && (r.anchor.end.blockId !== b.id || r.anchor.end.offset >= z));
                     const node = r ? doc.createElement('mark') : doc.createElement('span');
                     node.textContent = b.text.slice(a, z);
-                    if (r) {
-                        node.style.background = (colors[r.color ?? 'yellow'] + '80');
-                        node.dataset.record = r.id;
-                    }
-                    p.append(node);
-                }
-                for (const r of relevant.filter(r => r.note && r.anchor.start.blockId === b.id)) {
-                    const icon = doc.createElement('button');
-                    icon.textContent = '✎';
-                    icon.className = 'note-icon';
-                    icon.dataset.decoration = 'true';
-                    icon.setAttribute('aria-label', 'Відкрити нотатку');
-                    icon.onclick = () => send('edit', { id: r.id });
-                    p.append(icon);
+                    if (r) {node.style.background=(colors[r.color??'yellow']+'80');node.dataset.record=r.id;}
+                    p.append(node);appendNotes(z);
                 }
                 section.append(p);
             }
@@ -181,8 +175,7 @@ export const readerEngine = `function engine(initial) {
             send('bookmark', { point: currentPoint() });
         if (action === 'note')
             send('note', { point: currentPoint() });
-        if (action === 'selection-note' && selection)
-            send('note', { anchor: selection, id: selectedId });
+        if (action === 'selection-note' && selection) { send('note', { anchor: selection, id: selectedId }); doc.getElementById('selection').hidden=true;window.getSelection()?.removeAllRanges(); }
         if (action === 'delete' && selectedId) {
             send('remove', { id: selectedId });
             doc.getElementById('selection').hidden = true;

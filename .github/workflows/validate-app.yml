@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       CI: '1'
@@ -36,9 +36,11 @@ jobs:
       - run: npx expo export --platform ios --output-dir dist-ios
       - run: npx expo export --platform android --output-dir dist-android
       - name: Install pinned browser test runner
-        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit playwright@1.56.1
-      - run: npx playwright install --with-deps chromium webkit
+        run: npm install --prefix .browser-tools --no-save --package-lock=false --ignore-scripts --no-audit playwright@1.56.1
+      - run: .browser-tools/node_modules/.bin/playwright install --with-deps chromium webkit
       - run: node scripts/check-reader-browser.mjs
+        env:
+          PLEKAI_PLAYWRIGHT: ${{ github.workspace }}/.browser-tools/node_modules/playwright/index.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
