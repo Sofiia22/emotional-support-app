@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText, SoftButton } from '@/components/ui';
@@ -42,7 +43,7 @@ function LoadedReader({book,onClose,recordId}:ReaderProps) {
     }
   }catch{/* Ignore invalid messages from an untrusted document. */}};
 
-  return <Modal visible animationType="fade" onRequestClose={()=>void close()}><SafeAreaView style={styles.screen}>
+  return <Modal visible animationType="fade" onRequestClose={()=>void close()}><SafeAreaView style={[styles.screen,{backgroundColor:reader.data.preferences.theme==='dark'?'#252c29':reader.data.preferences.theme==='light'?'#fffdf7':'#f6efdf'}]}><StatusBar style={reader.data.preferences.theme==='dark'?'light':'dark'}/>
     {(reader.status==='error'||closeError)&&<View style={styles.error}><AppText>Не вдалося зберегти записи. Залишайте книгу відкритою та спробуйте ще раз.</AppText><SoftButton title="Повторити збереження" onPress={()=>{setCloseError(false);reader.retry();}}/></View>}
     <ReaderSurface html={html} sync={sync} onMessage={receive}/>
     {editing&&<NoteEditor id={editing} onClose={()=>setEditing(null)}/>}
@@ -50,8 +51,11 @@ function LoadedReader({book,onClose,recordId}:ReaderProps) {
 }
 export function NoteEditor({id,onClose}:{id:string;onClose:()=>void}){
   const reader=useReader(),record=reader.data.records.find(r=>r.id===id);
+  const input=useRef<TextInput>(null);
+  const [shown,setShown]=useState(false);
+  useEffect(()=>{if(!shown)return;const frame=requestAnimationFrame(()=>input.current?.focus());return()=>cancelAnimationFrame(frame);},[shown]);
   if(!record)return null;
-  return <Modal visible transparent animationType="slide" onRequestClose={onClose}><KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={styles.overlay}><View style={styles.editor}><ScrollView keyboardShouldPersistTaps="handled"><AppText variant="h2">Особиста нотатка</AppText>{!!record.quote&&<AppText style={styles.quote}>{record.quote}</AppText>}<TextInput accessibilityLabel="Текст нотатки" multiline autoFocus value={record.note} onChangeText={note=>reader.update(id,{note})} placeholder="Запишіть свої думки…" style={styles.input}/><AppText>{reader.status==='saving'?'Збереження…':reader.status==='error'?'Помилка збереження': 'Збережено на пристрої'}</AppText>{reader.status==='error'&&<SoftButton title="Повторити" onPress={reader.retry}/>}<SoftButton title="Готово" onPress={onClose}/><Pressable accessibilityRole="button" onPress={()=>{if(record.kind==='highlight')reader.update(id,{note:''});else reader.remove(id);onClose();}}><AppText style={styles.delete}>Видалити нотатку</AppText></Pressable></ScrollView></View></KeyboardAvoidingView></Modal>;
+  return <Modal visible transparent animationType="slide" onShow={()=>setShown(true)} onRequestClose={onClose}><KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={styles.overlay}><View style={styles.editor}><ScrollView keyboardShouldPersistTaps="handled"><AppText variant="h2">Особиста нотатка</AppText>{!!record.quote&&<AppText style={styles.quote}>{record.quote}</AppText>}<TextInput ref={input} editable={shown} accessibilityLabel="Текст нотатки" multiline value={record.note} onChangeText={note=>reader.update(id,{note})} placeholder="Запишіть свої думки…" style={styles.input}/><AppText>{reader.status==='saving'?'Збереження…':reader.status==='error'?'Помилка збереження': 'Збережено на пристрої'}</AppText>{reader.status==='error'&&<SoftButton title="Повторити" onPress={reader.retry}/>}<SoftButton title="Готово" onPress={onClose}/><Pressable accessibilityRole="button" onPress={()=>{if(record.kind==='highlight')reader.update(id,{note:''});else reader.remove(id);onClose();}}><AppText style={styles.delete}>Видалити нотатку</AppText></Pressable></ScrollView></View></KeyboardAvoidingView></Modal>;
 }
 export function createStandaloneNote(book:EBook,point?:TextPoint):ReaderRecord{return newReaderRecord(book,'note',pointAnchor(point??firstPoint(book)));}
 const styles=StyleSheet.create({screen:{flex:1,backgroundColor:'#f6efdf'},loading:{padding:30,gap:12},error:{padding:12,backgroundColor:'#f8dfd4'},overlay:{flex:1,backgroundColor:'#0006',justifyContent:'center',padding:20},editor:{backgroundColor:'#fbf7ec',padding:24,borderRadius:22,maxHeight:'85%',width:'100%',maxWidth:640,alignSelf:'center'},quote:{fontStyle:'italic',marginVertical:14},input:{minHeight:160,borderWidth:1,borderColor:'#c6cbb9',borderRadius:12,padding:16,textAlignVertical:'top',fontSize:17,color:'#374539',marginBottom:12},delete:{paddingVertical:18,color:'#985956'}});

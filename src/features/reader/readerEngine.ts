@@ -25,18 +25,19 @@ export const readerEngine = `function engine(initial) {
         const el = blockElements.get(point.blockId);
         if (!el)
             return;
-        const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        let remaining = point.offset, node;
-        while ((node = walker.nextNode())) {
-            if (node.parentElement?.closest('[data-decoration]'))
-                continue;
-            if (remaining <= (node.textContent?.length ?? 0))
-                return { node, offset: remaining };
-            remaining -= node.textContent?.length ?? 0;
-        }
+        const walker=doc.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+        let remaining=point.offset,node,last;
+        while((node=walker.nextNode())){if(node.parentElement?.closest('[data-decoration]'))continue;last=node;const length=node.textContent?.length??0;if(remaining<length)return {node,offset:remaining};remaining-=length;}
+        if(last)return {node:last,offset:last.textContent.length};
     }
-    function rect(point) { const p = locate(point); if (!p)
-        return; const r = doc.createRange(); r.setStart(p.node, p.offset); r.collapse(true); return r.getBoundingClientRect(); }
+    function rect(point) {
+        const p=locate(point);if(!p)return;
+        const length=p.node.textContent.length;
+        let offset=Math.min(p.offset,Math.max(0,length-1));
+        while(offset<length-1&&/\\s/.test(p.node.textContent[offset]))offset++;
+        const r=doc.createRange();r.setStart(p.node,offset);r.setEnd(p.node,Math.min(length,offset+1));
+        return Array.from(r.getClientRects()).find(v=>v.height>0&&v.width>0)??r.getBoundingClientRect();
+    }
     function currentPoint() {
         const origin = pages.getBoundingClientRect().left, target = page * width;
         for (const b of blocks) {
@@ -57,8 +58,8 @@ export const readerEngine = `function engine(initial) {
                     while (lo < hi) {
                         const mid = Math.floor((lo + hi) / 2);
                         r.setStart(node, mid);
-                        r.setEnd(node, Math.min(len, mid + 1));
-                        const a = r.getBoundingClientRect();
+                        r.setEnd(node, len);
+                        const a=Array.from(r.getClientRects()).find(v=>v.width>0&&v.height>0)??r.getBoundingClientRect();
                         if (a.right - origin <= target)
                             lo = mid + 1;
                         else

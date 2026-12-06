@@ -32,7 +32,7 @@ export function LibraryScreen() {
 
   return (
     <AppScaffold active="library" title={copy.library.title} subtitle={copy.library.subtitle}>
-      <View style={{ marginBottom: 18 }}><SoftButton title={language === "en" ? "Interactive workbooks · Ukrainian" : language === "ru" ? "Интерактивные тетради · украинский" : "Книги та інтерактивні зошити"} onPress={() => router.push("/workbooks" as Href)} /></View>
+      <View style={{ marginBottom: 18, gap: 10 }}><SoftButton title={language === "en" ? "Interactive workbooks · Ukrainian" : language === "ru" ? "Интерактивные тетради · украинский" : "Книги та інтерактивні зошити"} onPress={() => router.push("/workbooks" as Href)} /><SoftButton title="Мої нотатки" variant="secondary" onPress={() => router.push("/reading-notes" as Href)} /></View>
       <View style={styles.filters}>
         <Pressable
           style={[styles.filter, !favoritesOnly && styles.filterActive]}
