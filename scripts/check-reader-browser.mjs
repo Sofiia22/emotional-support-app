@@ -82,8 +82,8 @@ try{
    // Select a full, restored left column and verify the right column is excluded.
    const layout=JSON.parse(await readFile('src/features/reader/sourceLayout.json','utf8'));const column=layout['b1:source:10'].columns.at(-1);
    const records=await page.evaluate(()=>JSON.parse(localStorage.getItem('plekai.reader.v1.reader-test%40example.invalid')).records);
-   await frame.locator('body').evaluate(({records,start})=>window.readerSync({records,point:{blockId:'b1:source:10',offset:start}}),{records,start:column.start});
-   await frame.locator('body').evaluate(start=>{const el=document.querySelector(`[data-block="b1:source:10"] [data-column-group="${start}:0"]`);const r=document.createRange();r.selectNodeContents(el);const selected=window.getSelection();selected.removeAllRanges();selected.addRange(r);document.dispatchEvent(new Event('selectionchange'));},column.start);
+   await frame.locator('body').evaluate((el,{records,start})=>window.readerSync({records,point:{blockId:'b1:source:10',offset:start}}),{records,start:column.start});
+   await frame.locator('body').evaluate((body,start)=>{const el=document.querySelector(`[data-block="b1:source:10"] [data-column-group="${start}:0"]`);const r=document.createRange();r.selectNodeContents(el);const selected=window.getSelection();selected.removeAllRanges();selected.addRange(r);document.dispatchEvent(new Event('selectionchange'));},column.start);
    await frame.getByRole('button',{name:'Блакитний',exact:true}).click();
    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('plekai.reader.v1.reader-test%40example.invalid')).records.some(r=>r.color==='blue'));
    const columnQuote=await page.evaluate(()=>JSON.parse(localStorage.getItem('plekai.reader.v1.reader-test%40example.invalid')).records.find(r=>r.color==='blue'));
