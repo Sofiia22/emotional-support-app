@@ -99,7 +99,14 @@ export const readerEngine = `function engine(initial) {
                 }
                 const p = doc.createElement('p');
                 p.dataset.block = b.id;blockElements.set(b.id,p);
-                const boundaries = new Set([0, b.text.length]);
+                const boundaries=new Set([0,b.text.length]);
+                const headings=[];const headingElements=new Map();
+                for(const match of b.text.matchAll(/[^\\n]+(?:\\n|$)/g)) {
+                    const line=match[0].trim();
+                    if(line.length>=4&&line.length<160&&/\\p{Lu}/u.test(line)&&!/\\p{Ll}/u.test(line)){
+                        const h={start:match.index,end:match.index+match[0].length};headings.push(h);boundaries.add(h.start);boundaries.add(h.end);
+                    }
+                }
                 const relevant = records.filter(r => { const a = blockIndexes.get(r.anchor.start.blockId)??-1, z = blockIndexes.get(r.anchor.end.blockId)??-1, i = blockIndexes.get(b.id); return i >= a && i <= z && a >= 0; });
                 for (const r of relevant) {
                     if (r.anchor.start.blockId === b.id)
@@ -107,9 +114,9 @@ export const readerEngine = `function engine(initial) {
                     if (r.anchor.end.blockId === b.id)
                         boundaries.add(r.anchor.end.offset);
                 }
-                function appendNotes(at) {
+                function appendNotes(at,parent=p) {
                     for (const record of relevant.filter(r=>r.note&&r.anchor.end.blockId===b.id&&r.anchor.end.offset===at)) {
-                        const icon=doc.createElement('button');icon.textContent='✎';icon.className='note-icon';icon.dataset.decoration='true';icon.setAttribute('aria-label','Відкрити нотатку');icon.onclick=()=>send('edit',{id:record.id});p.append(icon);
+                        const icon=doc.createElement('button');icon.textContent='✎';icon.className='note-icon';icon.dataset.decoration='true';icon.setAttribute('aria-label','Відкрити нотатку');icon.onclick=()=>send('edit',{id:record.id});parent.append(icon);
                     }
                 }
                 const cuts = [...boundaries].sort((a, b) => a - b);
@@ -126,7 +133,9 @@ export const readerEngine = `function engine(initial) {
                         else node.append(doc.createTextNode(part));
                     }
                     if (r) {node.style.background=(colors[r.color??'yellow']+'80');node.dataset.record=r.id;}
-                    p.append(node);appendNotes(z);
+                    const heading=headings.find(h=>h.start<=a&&h.end>=z);let parent=p;
+                    if(heading){parent=headingElements.get(heading.start);if(!parent){parent=doc.createElement('span');parent.className='source-heading';headingElements.set(heading.start,parent);p.append(parent);}}
+                    parent.append(node);appendNotes(z,parent);
                 }
                 section.append(p);
             }
@@ -155,10 +164,19 @@ export const readerEngine = `function engine(initial) {
         selectedId = undefined;
         doc.getElementById('selection').hidden = false;
     } });
+    function openMark(id) {
+        const record=records.find(r=>r.id===id);if(!record)return;
+        selectedId=id;selection=record.anchor;doc.getElementById('selection').hidden=false;
+    }
+    // WebKit may suppress synthetic clicks while dismissing native selection.
+    // A short, stationary pointer gesture still opens an existing marker.
+    let pointerStart;
+    doc.addEventListener('pointerdown',e=>{pointerStart={id:e.target.closest?.('[data-record]')?.dataset.record,x:e.clientX,y:e.clientY,time:Date.now()};});
+    doc.addEventListener('pointerup',e=>{const start=pointerStart;pointerStart=undefined;if(start?.id&&Date.now()-start.time<450&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<12&&e.target.closest?.('[data-record]')?.dataset.record===start.id)openMark(start.id);});
     doc.addEventListener('click', e => {
         const target = e.target;
         const mark = target.closest('[data-record]');
-        if (mark && window.getSelection()?.isCollapsed) {
+        if (mark && !window.getSelection()?.toString()) {
             selectedId = mark.dataset.record;
             selection = records.find(r => r.id === selectedId)?.anchor;
             doc.getElementById('selection').hidden = false;
