@@ -22,10 +22,10 @@ export function BookshelfScreen(){
     <AppText style={styles.hint}>Юлія Санько · Проходячи долиною болю</AppText>
     <AppText style={styles.hint}>Ваші позначки та прогрес зберігаються на цьому пристрої й доступні без інтернету після завантаження додатка.</AppText>
     {reader.status==='load-error'&&<SoftButton title="Повторити завантаження особистих записів" onPress={reader.retry}/>}
-    <View style={styles.shelf}>{workbookBooks.map(book=>{const percent=Math.round(reader.data.positions[book.id]?.percent??0);return <View key={book.id} style={styles.item}>
+    <View style={styles.shelf}>{workbookBooks.map(book=>{const position=reader.data.positions[book.id];const percent=Math.round(position?.percent??0);return <View key={book.id} style={styles.item}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Читати ${book.title}`} onPress={()=>setOpened(book)} disabled={reader.status==='loading'||reader.status==='load-error'}><BookCover book={book}/></Pressable>
-      <View style={styles.track}><View style={[styles.fill,{width:`${percent}%`,backgroundColor:book.color}]}/></View><AppText style={styles.hint}>{percent}% прочитано</AppText>
-      <SoftButton title={percent?'Продовжити читання':'Відкрити книгу'} onPress={()=>setOpened(book)} disabled={reader.status==='loading'||reader.status==='load-error'}/>
+      <View style={styles.track}><View style={[styles.fill,{width:`${percent}%`,backgroundColor:book.color}]}/></View><AppText style={styles.hint}>{position&&percent===0?'<1':percent}% прочитано</AppText>
+      <SoftButton title={position?'Продовжити читання':'Відкрити книгу'} onPress={()=>setOpened(book)} disabled={reader.status==='loading'||reader.status==='load-error'}/>
       <SoftButton title="Інтерактивні вправи" variant="secondary" onPress={()=>setExercise(book.id)}/>
     </View>;})}</View>
     {opened&&<EBookReader key={`${opened.id}:${params.readerRecord??''}`} book={opened} recordId={params.readerRecord} onClose={()=>{setOpened(null);router.setParams({readerBook:undefined,readerRecord:undefined});}}/>}

@@ -31,3 +31,12 @@ round trips, ordered column quotes, offline Ukrainian hyphenation, text selectio
 notes, font/spacing changes, bookmarks, restart/offline resume, deep links and access
 to interactive exercises. Browser checks run in Chromium and mobile WebKit; Expo
 exports validate Web, iOS and Android JavaScript. Real-device QA remains separate.
+
+## Standard for future materials
+
+Soft Editorial is the single saved presentation contract for all future Plekai
+books and workbooks, not a skin attached to these four imported PDFs. New catalog
+entries reuse EBookReader and the same readerDocument stylesheet, bundled font,
+hyphenation, toolbars, settings and annotation logic. The local AGENTS.md in the
+reader module records this rule for subsequent development. Individual books supply
+source content and verified semantic/layout metadata, not a separate visual theme.
