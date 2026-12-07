@@ -1,5 +1,5 @@
 // Isolated browser engine; no bundler-scoped helpers.
-export const readerEngine = `function engine(initial) {
+export const readerEngine = `function engine(initial, createPageCurl) {
     const doc = document, pages = doc.getElementById('pages'), viewport = doc.getElementById('viewport');
     const colors = { yellow: '#F3DF89', green: '#B8D8B0', pink: '#EFC1CD', blue: '#B8D9EF', lavender: '#D5C5EB' };
     let records = initial.records, prefs = {...initial.preferences,lineHeight:initial.preferences.lineHeight??1.6}, page = 0, total = 1, width = 1;
@@ -74,31 +74,119 @@ export const readerEngine = `function engine(initial) {
         doc.getElementById('progress-fill').style.width=((page+1)/total*100)+'%';
         send('position',{point:saved,page:page+1,pages:total,percent:(page+1)/total*100});
     }
-    const turningSheet=doc.getElementById('page-turn');
-    function go(n){
-        const next=Math.max(0,Math.min(total-1,n));
-        const animate=next!==page&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        turningSheet.className='';
-        turningSheet.replaceChildren();
-        if(animate){
-            const outgoing=pages.cloneNode(true);
-            outgoing.removeAttribute('id');
-            outgoing.className='turning-text';
-            outgoing.style.transform='translateX('+(-page*width)+'px)';
-            turningSheet.append(outgoing);
-            void turningSheet.offsetWidth;
-            turningSheet.className=next>page?'turn-forward':'turn-back';
-        }
-        page=next;
+    const curl = createPageCurl(viewport, pages, doc.getElementById('page-turn'));
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let turn, gesture, frame, preparation, queuedDirection;
+    function place(index) {
         viewport.scrollLeft=0;
-        pages.style.transform='translateX('+(-page*width)+'px)';
+        pages.style.transform='translateX('+(-index*width)+'px)';
+    }
+    function preparePage() {
+        cancelAnimationFrame(preparation);
+        curl.invalidate();
+        if(!reducedMotion.matches) preparation=requestAnimationFrame(()=>{if(!turn)curl.prepare();});
+    }
+    function finish(commit) {
+        cancelAnimationFrame(frame);
+        const pending=turn;
+        turn=undefined;
+        curl.hide();
+        if(commit&&pending)page=pending.target;
+        place(page);
+        preparePage();
         requestAnimationFrame(progress);
     }
-    turningSheet.addEventListener('animationend',()=>{
-        turningSheet.className='';
-        turningSheet.replaceChildren();
-    });
-    function jump(point){pages.style.transition='none';pages.style.transform='none';const r=rect(point);page=r?Math.floor(Math.max(0,r.left-pages.getBoundingClientRect().left)/width):0;go(page);requestAnimationFrame(()=>pages.style.transition='');}
+    function startTurn(target, y) {
+        if(!curl.begin(Math.sign(target-page),y))return false;
+        turn={target, value:0};
+        place(target);
+        return true;
+    }
+    function settle(commit) {
+        const active=turn;
+        const from=active.value, to=commit?1:0;
+        const duration=Math.max(130,390*Math.abs(to-from));
+        const start=performance.now();
+        function tick(now){
+            const t=Math.min(1,(now-start)/duration);
+            const eased=t*t*(3-2*t);
+            active.value=from+(to-from)*eased;
+            curl.draw(active.value);
+            if(t<1)frame=requestAnimationFrame(tick);
+            else {
+                finish(commit);
+                const pendingDirection=queuedDirection;
+                queuedDirection=undefined;
+                if(pendingDirection)stepPage(pendingDirection);
+            }
+        }
+        frame=requestAnimationFrame(tick);
+    }
+    function stepPage(direction) {
+        if(gesture)return;
+        if(turn){queuedDirection=direction;return;}
+        go(page+direction);
+    }
+    function go(n) {
+        if(gesture)return;
+        if(turn)finish(true);
+        const next=Math.max(0,Math.min(total-1,n));
+        if(next!==page&&!reducedMotion.matches&&startTurn(next,viewport.clientHeight*.5)){
+            settle(true);
+            return;
+        }
+        page=next;
+        place(page);
+        preparePage();
+        requestAnimationFrame(progress);
+    }
+    function jump(point) {
+        cancelAnimationFrame(frame);
+        turn=undefined;
+        gesture=undefined;
+        queuedDirection=undefined;
+        curl.hide();
+        pages.style.transform='none';
+        const r=rect(point);
+        page=r?Math.min(total-1,Math.floor(Math.max(0,r.left-pages.getBoundingClientRect().left)/width)):0;
+        place(page);
+        preparePage();
+        requestAnimationFrame(progress);
+    }
+    for(const edge of viewport.querySelectorAll('.curl-edge')){
+        const direction=edge.classList.contains('right')?1:-1;
+        edge.addEventListener('pointerdown',e=>{
+            const target=page+direction;
+            if(e.button!==0||turn||gesture||target<0||target>=total||window.getSelection()?.toString())return;
+            const y=e.clientY-viewport.getBoundingClientRect().top;
+            gesture={id:e.pointerId,x:e.clientX,time:performance.now(),value:0,target,y};
+            edge.setPointerCapture(e.pointerId);
+        });
+        edge.addEventListener('pointermove',e=>{
+            if(gesture?.id!==e.pointerId)return;
+            const distance=direction*(gesture.x-e.clientX);
+            gesture.value=Math.max(0,Math.min(1,distance/(width*.83)));
+            if(!turn&&distance>3&&!reducedMotion.matches)startTurn(gesture.target,gesture.y);
+            if(!turn)return;
+            turn.value=gesture.value;
+            cancelAnimationFrame(frame);
+            const y=e.clientY-viewport.getBoundingClientRect().top;
+            frame=requestAnimationFrame(()=>{if(turn)curl.draw(turn.value,y);});
+        });
+        const end=e=>{
+            if(gesture?.id!==e.pointerId)return;
+            const released=gesture;
+            gesture=undefined;
+            const fast=released.value>.07&&performance.now()-released.time<230;
+            const commit=e.type==='pointerup'&&(released.value>=.34||fast);
+            cancelAnimationFrame(frame);
+            if(turn)settle(commit);
+            else if(commit)go(released.target);
+        };
+        edge.addEventListener('pointerup',end);
+        edge.addEventListener('pointercancel',end);
+        edge.addEventListener('lostpointercapture',end);
+    }
     function layout(){
         doc.body.className=prefs.theme+(prefs.controlsHidden?' quiet':'');
         viewport.style.top=(prefs.controlsHidden?30:doc.getElementById('top').offsetHeight+23)+'px';viewport.style.bottom=(prefs.controlsHidden?30:doc.getElementById('bottom').offsetHeight+20)+'px';
@@ -226,9 +314,9 @@ export const readerEngine = `function engine(initial) {
         if(!action){if(!target.closest('aside')&&['more','settings','toc'].some(id=>!doc.getElementById(id).hidden)){closePanels();return;}const r=viewport.getBoundingClientRect();if(viewport.contains(target)&&!target.closest('button,mark,[data-decoration],input,textarea')&&!window.getSelection()?.toString()&&doc.getElementById('selection').hidden&&['more','settings','toc'].every(id=>doc.getElementById(id).hidden)&&Date.now()>(window.readerSwipedUntil??0)&&e.clientX>r.left+width*.3&&e.clientX<r.left+width*.7&&e.clientY>r.top+r.height*.3&&e.clientY<r.bottom-r.height*.3)changePreferences({controlsHidden:!prefs.controlsHidden});return;}
         if(['more','settings','toc'].includes(action)){togglePanel(action);return;}
         if (action === 'next')
-            go(page + 1);
+            stepPage(1);
         if (action === 'prev')
-            go(page - 1);
+            stepPage(-1);
         if (action === 'close')
             send('close');
         if (action === 'notes')
@@ -252,12 +340,12 @@ export const readerEngine = `function engine(initial) {
 
     });
     let touch;
-    viewport.addEventListener('touchstart', e => { touch = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+    viewport.addEventListener('touchstart', e => { touch = e.target.closest('.curl-edge,button,mark,input,textarea')?undefined:{ x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
     viewport.addEventListener('touchend', e => { if (!touch || !window.getSelection()?.isCollapsed)
-        return; const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y; if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.5){window.readerSwipedUntil=Date.now()+500;go(page+(dx<0?1:-1));} touch = undefined; });
-    doc.addEventListener('keydown', e => { if(e.key==='Escape'){send('close');return;} if (e.key === 'ArrowRight' || e.key === 'PageDown')
-        go(page + 1); if (e.key === 'ArrowLeft' || e.key === 'PageUp')
-        go(page - 1); });
+        return; const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y; if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.5){window.readerSwipedUntil=Date.now()+500;stepPage(dx<0?1:-1);} touch = undefined; });
+    doc.addEventListener('keydown', e => { if(e.key==='Escape'){send('close');return;} if ((e.key === 'ArrowRight' || e.key === 'PageDown') && !e.target.closest?.('input,textarea,[contenteditable]'))
+        stepPage(1); if ((e.key === 'ArrowLeft' || e.key === 'PageUp') && !e.target.closest?.('input,textarea,[contenteditable]'))
+        stepPage(-1); });
     window.readerSync = (next) => { saved = next.point ?? currentPoint(); records = next.records; render(); };
     window.addEventListener('message', e => { if (e.source !== window.parent || typeof e.data !== 'string')
         return; try {

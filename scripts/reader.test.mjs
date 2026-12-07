@@ -1,3 +1,4 @@
+import { pageCurlScript } from '../src/features/reader/pageCurl.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -45,8 +46,8 @@ test('autosave queue keeps rapid note edits and clear ordered, with an explicit 
 });
 test('the isolated engine is standalone executable JS and embedded source cannot terminate its script',()=>{
  assert.doesNotThrow(()=>new Script('('+readerEngine+')'));
- const source=readFileSync(new URL('../src/features/reader/readerDocument.ts',import.meta.url),'utf8');const exports={};new Function('require','exports',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(()=>({readerEngine,loraFont:"",hyphenationScript:""}),exports);
- const malicious={...book,title:'</script><script>bad()</script>',sections:[{id:'x',title:'</script>',blocks:[{id:'x',text:'</script><img onerror=bad()>\u2028'}]}]};const html=exports.readerDocument({book:malicious,records:[],preferences:defaultReaderState().preferences});assert.equal((html.match(/<script>/g)??[]).length,1);assert.equal((html.match(/<\/script>/g)??[]).length,1);assert.ok(html.includes('default-src'));assert.ok(html.includes('connect')===false); // default-src none also blocks all connections.
+ const source=readFileSync(new URL('../src/features/reader/readerDocument.ts',import.meta.url),'utf8');const exports={};new Function('require','exports',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(()=>({readerEngine,pageCurlScript,loraFont:"",hyphenationScript:""}),exports);
+ const malicious={...book,title:'</script><script>bad()</script>',sections:[{id:'x',title:'</script>',blocks:[{id:'x',text:'</script><img onerror=bad()>\u2028'}]}]};const html=exports.readerDocument({book:malicious,records:[],preferences:defaultReaderState().preferences});assert.equal((html.match(/<script>/g)??[]).length,1);assert.equal((html.match(/<\/script>/g)??[]).length,1);assert.doesNotThrow(()=>new Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]));assert.ok(html.includes('default-src'));assert.ok(html.includes('connect')===false); // default-src none also blocks all connections.
 });
 
 test('old reader preferences and annotations remain valid when editorial spacing is introduced',()=>{

@@ -34,6 +34,15 @@ try{
    assert.ok(await frame.locator('.soft-hyphen').count()>0,'Offline Ukrainian hyphenation markers are present');
    assert.equal(await frame.locator('.source-paragraph').first().evaluate(el=>getComputedStyle(el).textAlign),'justify');
    assert.ok((await frame.locator('#top').boundingBox()).height<90,'The top toolbar stays one row on mobile');assert.ok(Number(initial.match(/\/ (\d+)/)[1])>1,'Book is paginated');
+   const edge = await frame.locator('.curl-edge.right').boundingBox();
+   await page.mouse.move(edge.x+edge.width/2,edge.y+edge.height/2);
+   await page.mouse.down();
+   await page.mouse.move(edge.x-24,edge.y+edge.height/2,{steps:4});
+   await frame.locator('#page-turn').waitFor();
+   await page.mouse.move(edge.x+edge.width/2,edge.y+edge.height/2,{steps:4});
+   await page.mouse.up();
+   await frame.locator('#page-turn').waitFor({state:'hidden'});
+   await frame.locator('#progress').filter({hasText:/1 \/ /}).waitFor();
    await frame.getByRole('button',{name:'Наступна сторінка',exact:true}).click();
    await frame.locator('#progress').filter({hasText:/2 \/ /}).waitFor();
    await frame.locator('[data-action=bookmark]').click();
@@ -45,7 +54,7 @@ try{
    await frame.locator('body.dark').waitFor();
    // Choose an arbitrary range from a source text node using the browser Selection API.
    const chosen=await frame.locator('body').evaluate(()=>{
-    const viewport=document.getElementById('viewport').getBoundingClientRect();let node,offset=0,p;for(let y=viewport.top+35;y<viewport.bottom-35;y+=25){const caret=document.caretRangeFromPoint?.(Math.min(110,innerWidth/2),y);if(caret&&caret.startContainer.nodeType===3&&caret.startContainer.parentElement.closest('[data-block]')&&caret.startOffset+5<caret.startContainer.length){node=caret.startContainer;offset=caret.startOffset;p=node.parentElement.closest('[data-block]');break;}}if(!node)throw Error('No selectable text in the visible page');while(offset<node.length-1&&/\s/.test(node.textContent[offset]))offset++;const range=document.createRange();range.setStart(node,offset);range.setEnd(node,Math.min(offset+20,node.length));const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);document.dispatchEvent(new Event('selectionchange'));return {blockId:p.dataset.block,quote:range.toString()};
+    const viewport=document.getElementById('viewport').getBoundingClientRect();let node,offset=0,p;for(let y=viewport.top+35;y<viewport.bottom-35;y+=25){const caret=document.caretRangeFromPoint?.(viewport.left+Math.min(110,viewport.width/2),y);if(caret&&caret.startContainer.nodeType===3&&caret.startContainer.parentElement.closest('[data-block]')&&caret.startOffset+5<caret.startContainer.length){node=caret.startContainer;offset=caret.startOffset;p=node.parentElement.closest('[data-block]');break;}}if(!node)throw Error('No selectable text in the visible page');while(offset<node.length-1&&/\s/.test(node.textContent[offset]))offset++;const range=document.createRange();range.setStart(node,offset);range.setEnd(node,Math.min(offset+20,node.length));const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);document.dispatchEvent(new Event('selectionchange'));return {blockId:p.dataset.block,quote:range.toString()};
    });
    await frame.getByRole('button',{name:'Зелений',exact:true}).click();
    await frame.locator('mark').first().waitFor();
