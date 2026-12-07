@@ -1,9 +1,10 @@
+import sourceLayout from './sourceLayout.json';
 import { workbooks } from '@/features/workbooks/workbookContent';
 import { libraryArticles } from '@/features/library/libraryContent';
 import type { Language } from '@/shared/i18n/translations';
 import { buildWorkbookBooks } from './workbookBooks';
 import type { EBook } from './readerModel';
-export const workbookBooks = buildWorkbookBooks(workbooks);
+export const workbookBooks = buildWorkbookBooks(workbooks, sourceLayout);
 export function articleBook(id: string, language: Language): EBook | undefined {
   const article = libraryArticles.find(a => a.id === id);
   if (!article) return;

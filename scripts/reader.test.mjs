@@ -45,6 +45,22 @@ test('autosave queue keeps rapid note edits and clear ordered, with an explicit 
 });
 test('the isolated engine is standalone executable JS and embedded source cannot terminate its script',()=>{
  assert.doesNotThrow(()=>new Script('('+readerEngine+')'));
- const source=readFileSync(new URL('../src/features/reader/readerDocument.ts',import.meta.url),'utf8');const exports={};new Function('require','exports',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(()=>({readerEngine}),exports);
+ const source=readFileSync(new URL('../src/features/reader/readerDocument.ts',import.meta.url),'utf8');const exports={};new Function('require','exports',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(()=>({readerEngine,loraFont:"",hyphenationScript:""}),exports);
  const malicious={...book,title:'</script><script>bad()</script>',sections:[{id:'x',title:'</script>',blocks:[{id:'x',text:'</script><img onerror=bad()>\u2028'}]}]};const html=exports.readerDocument({book:malicious,records:[],preferences:defaultReaderState().preferences});assert.equal((html.match(/<script>/g)??[]).length,1);assert.equal((html.match(/<\/script>/g)??[]).length,1);assert.ok(html.includes('default-src'));assert.ok(html.includes('connect')===false); // default-src none also blocks all connections.
+});
+
+test('old reader preferences and annotations remain valid when editorial spacing is introduced',()=>{
+ const legacy=defaultReaderState();delete legacy.preferences.lineHeight;legacy.records=[newReaderRecord(book,'highlight',anchor,'lavender')];const restored=decodeReaderState(JSON.stringify(legacy));assert.deepEqual(restored.records[0].anchor,anchor);assert.equal(restored.preferences.lineHeight,undefined);assert.throws(()=>decodeReaderState(JSON.stringify({...legacy,preferences:{...legacy.preferences,lineHeight:3}})));
+});
+test('column reading order restores instructions without changing any source range or old highlight',()=>{
+ const layout=JSON.parse(readFileSync(new URL('../src/features/reader/sourceLayout.json',import.meta.url)));const page=original[0].groups[0].steps[0].pages[0];const region=layout['b1:source:'+page.id].columns.at(-1);
+ const order=[...region.spans].sort((a,b)=>a.column-b.column||a.start-b.start);
+ const ebook=books[0],id='b1:source:'+page.id;const selection={start:{blockId:id,offset:order[0].start},end:{blockId:id,offset:order.at(-1).end},segments:order.map(s=>({start:{blockId:id,offset:s.start},end:{blockId:id,offset:s.end}}))};
+ const restored=anchorText(ebook,selection);assert.ok(restored.indexOf('Другу – на живіт.')<restored.indexOf('На кілька секунд'));assert.ok(validateAnchor(ebook,selection));
+ const actual=[...order].sort((a,b)=>a.start-b.start).map(s=>page.text.slice(s.start,s.end)).join('');assert.equal(actual,page.text.slice(region.start,region.end));assert.deepEqual(decodeReaderState(JSON.stringify({...defaultReaderState(),records:[newReaderRecord(ebook,'highlight',selection,'yellow')]})).records[0].anchor,selection);
+});
+test('offline Ukrainian hyphenation preserves spelling, apostrophes and minimum word margins',async()=>{
+ const {hyphenationScript}=await import('../src/features/reader/hyphenation.ts');const context={window:{}};new Script(hyphenationScript).runInNewContext(context);const hyphenator=context.window.plekaiHyphenator;
+ for(const word of ['український','психологічний','відновлення','об’єднання','надія']){const parts=hyphenator.hyphenate(word);assert.equal(parts.join(''),word);if(parts.length>1){assert.ok(parts[0].length>=2);assert.ok(parts.at(-1).length>=2);}}
+ assert.ok(hyphenator.hyphenate('психологічний').length>1);
 });

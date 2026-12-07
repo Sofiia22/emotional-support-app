@@ -30,7 +30,7 @@ function LoadedReader({book,onClose,recordId}:ReaderProps) {
     if(type==='close')void close();
     if(type==='notes'){void close().then(ok=>{if(ok)router.push('/reading-notes' as Href);});}
     if(type==='position'&&validPoint(p.point)&&validateAnchor(book,pointAnchor(p.point))&&Number.isFinite(p.percent)&&p.percent>=0&&p.percent<=100&&Number.isInteger(p.page)&&Number.isInteger(p.pages)&&p.page>=1&&p.pages>=p.page)reader.position(book.id,p);
-    if(type==='preferences'&&Number.isInteger(p.fontSize)&&p.fontSize>=14&&p.fontSize<=32&&['light','sepia','dark'].includes(p.theme)&&typeof p.controlsHidden==='boolean')reader.preferences(p);
+    if(type==='preferences'&&Number.isInteger(p.fontSize)&&p.fontSize>=14&&p.fontSize<=32&&['light','sepia','dark'].includes(p.theme)&&typeof p.controlsHidden==='boolean')reader.preferences({fontSize:p.fontSize,theme:p.theme,controlsHidden:p.controlsHidden,...([1.5,1.6,1.65].includes(p.lineHeight)?{lineHeight:p.lineHeight}:{})});
     if(type==='edit'&&records.some(r=>r.id===p.id))setEditing(p.id);
     if(type==='remove'&&records.some(r=>r.id===p.id)){const r=records.find(r=>r.id===p.id)!;if(r.note)reader.update(r.id,{kind:'note'});else reader.remove(r.id);}
     if(type==='ready')setBridgeReady(n=>n+1);
@@ -43,7 +43,7 @@ function LoadedReader({book,onClose,recordId}:ReaderProps) {
     }
   }catch{/* Ignore invalid messages from an untrusted document. */}};
 
-  return <Modal visible animationType="fade" onRequestClose={()=>void close()}><SafeAreaView style={[styles.screen,{backgroundColor:reader.data.preferences.theme==='dark'?'#252c29':reader.data.preferences.theme==='light'?'#fffdf7':'#f6efdf'}]}><StatusBar style={reader.data.preferences.theme==='dark'?'light':'dark'}/>
+  return <Modal visible animationType="fade" onRequestClose={()=>void close()}><SafeAreaView style={[styles.screen,{backgroundColor:reader.data.preferences.theme==='dark'?'#252c29':reader.data.preferences.theme==='light'?'#FAF8F2':'#F3EBDC'}]}><StatusBar style={reader.data.preferences.theme==='dark'?'light':'dark'}/>
     {(reader.status==='error'||closeError)&&<View style={styles.error}><AppText>Не вдалося зберегти записи. Залишайте книгу відкритою та спробуйте ще раз.</AppText><SoftButton title="Повторити збереження" onPress={()=>{setCloseError(false);reader.retry();}}/></View>}
     <ReaderSurface html={html} sync={sync} onMessage={receive}/>
     {editing&&<NoteEditor id={editing} onClose={()=>setEditing(null)}/>}

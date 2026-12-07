@@ -8,15 +8,15 @@ export const highlightColors = {
 export type HighlightColor = keyof typeof highlightColors;
 export type ReadingTheme = 'light' | 'sepia' | 'dark';
 export type TextPoint = { blockId: string; offset: number };
-export type TextAnchor = { start: TextPoint; end: TextPoint };
-export type EBookBlock = { id: string; text: string; image?: { uri: string; alt: string }; sourcePage?: number };
+export type TextAnchor = { start: TextPoint; end: TextPoint; segments?: { start: TextPoint; end: TextPoint }[] };
+export type EBookBlock = { id: string; text: string; image?: { uri: string; alt: string }; sourcePage?: number; layout?: { paragraphStarts: number[]; sourcePage?: number; columns?: {start:number;end:number;spans:{start:number;end:number;column:number}[]}[] } };
 export type EBookSection = { id: string; title: string; blocks: EBookBlock[]; level?: number; exerciseId?: string };
 export type EBook = { id: string; title: string; subtitle?: string; author: string; number?: number; color: string; symbol: 'leaf' | 'flower' | 'star' | 'sun'; sections: EBookSection[]; workbookId?: string };
 export type ReaderRecord = { id: string; bookId: string; kind: 'highlight' | 'note' | 'bookmark'; anchor: TextAnchor; quote: string; note: string; color?: HighlightColor; createdAt: string; updatedAt: string };
 export type ReadingPosition = { point: TextPoint; percent: number; page: number; pages: number };
-export type ReaderPreferences = { fontSize: number; theme: ReadingTheme; controlsHidden: boolean };
+export type ReaderPreferences = { fontSize: number; theme: ReadingTheme; controlsHidden: boolean; lineHeight?: number };
 export type ReaderState = { version: 1; records: ReaderRecord[]; positions: Record<string, ReadingPosition>; preferences: ReaderPreferences };
-export const defaultReaderState = (): ReaderState => ({ version: 1, records: [], positions: {}, preferences: { fontSize: 19, theme: 'sepia', controlsHidden: false } });
+export const defaultReaderState = (): ReaderState => ({ version: 1, records: [], positions: {}, preferences: { fontSize: 19, theme: 'light', controlsHidden: false, lineHeight: 1.6 } });
 export const readerStorageKey = (email: string) => `plekai.reader.v1.${encodeURIComponent(email.trim().toLowerCase())}`;
 export const bookBlocks = (book: EBook) => book.sections.flatMap(s => s.blocks);
 
@@ -26,15 +26,17 @@ export function validPoint(value: unknown): value is TextPoint {
 }
 export function validAnchor(value: unknown): value is TextAnchor {
   const a = value as TextAnchor | null;
-  return !!a && validPoint(a.start) && validPoint(a.end);
+  return !!a && validPoint(a.start) && validPoint(a.end) && (a.segments === undefined || (Array.isArray(a.segments) && a.segments.length > 0 && a.segments.length <= 4096 && a.segments.every(s=>validPoint(s.start)&&validPoint(s.end))));
 }
 export function validateAnchor(book: EBook, anchor: TextAnchor): boolean {
   if (!validAnchor(anchor)) return false;
+  if(anchor.segments)return anchor.segments.every(s=>validateAnchor(book,{start:s.start,end:s.end}))&&anchor.start.blockId===anchor.segments[0].start.blockId&&anchor.start.offset===anchor.segments[0].start.offset&&anchor.end.blockId===anchor.segments[anchor.segments.length-1].end.blockId&&anchor.end.offset===anchor.segments[anchor.segments.length-1].end.offset;
   const blocks = bookBlocks(book), start = blocks.findIndex(b => b.id === anchor.start.blockId), end = blocks.findIndex(b => b.id === anchor.end.blockId);
   return start >= 0 && end >= start && anchor.start.offset <= blocks[start].text.length && anchor.end.offset <= blocks[end].text.length && (start !== end || anchor.end.offset >= anchor.start.offset);
 }
 export function anchorText(book: EBook, anchor: TextAnchor): string {
   if (!validateAnchor(book, anchor)) return '';
+  if(anchor.segments)return anchor.segments.map((s,i,all)=>(i&&all[i-1].end.blockId!==s.start.blockId?'\n\n':'')+anchorText(book,{start:s.start,end:s.end})).join('');
   const blocks = bookBlocks(book), start = blocks.findIndex(b => b.id === anchor.start.blockId), end = blocks.findIndex(b => b.id === anchor.end.blockId);
   return blocks.slice(start, end + 1).map((b, i, all) => b.text.slice(i === 0 ? anchor.start.offset : 0, i === all.length - 1 ? anchor.end.offset : b.text.length)).join('\n\n');
 }
@@ -49,6 +51,7 @@ export function decodeReaderState(raw: string | null): ReaderState {
   if (raw === null) return defaultReaderState();
   const s = JSON.parse(raw) as ReaderState;
   if (!s || s.version !== 1 || !Array.isArray(s.records) || !s.positions || typeof s.positions !== 'object' || Array.isArray(s.positions) || !s.preferences || !['light', 'sepia', 'dark'].includes(s.preferences.theme) || !Number.isFinite(s.preferences.fontSize) || s.preferences.fontSize < 14 || s.preferences.fontSize > 32 || typeof s.preferences.controlsHidden !== 'boolean') throw new Error('Несумісні дані читання');
+  if (s.preferences.lineHeight !== undefined && ![1.5, 1.6, 1.65].includes(s.preferences.lineHeight)) throw new Error('Пошкоджений інтервал читання');
   const ids = new Set<string>();
   for (const r of s.records) {
     if (!r || typeof r.id !== 'string' || ids.has(r.id) || typeof r.bookId !== 'string' || !['highlight', 'note', 'bookmark'].includes(r.kind) || !validAnchor(r.anchor) || typeof r.quote !== 'string' || typeof r.note !== 'string' || typeof r.createdAt !== 'string' || typeof r.updatedAt !== 'string' || !Number.isFinite(Date.parse(r.createdAt)) || !Number.isFinite(Date.parse(r.updatedAt)) || (r.color !== undefined && !Object.hasOwn(highlightColors,r.color))) throw new Error('Пошкоджений запис читання');
