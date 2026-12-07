@@ -55,7 +55,7 @@ try{
    assert.equal(await frame.locator('mark').first().textContent(),chosen.quote);
    if(name==='desktop')await context.setOffline(false);
    await frame.locator('body.dark').waitFor();
-   await frame.locator('[data-action=hide]').click();await frame.locator('#restore').waitFor();
+   await frame.locator('#top [data-action=hide]').click();await frame.locator('#restore').waitFor();
    await frame.locator('#restore').click();
    await frame.locator('[data-action=notes]').click();
    await page.getByRole('textbox',{name:'Пошук у нотатках і цитатах'}).fill('збережена думка');
@@ -70,6 +70,6 @@ try{
    assert.equal(errors.length,0,errors.join('\n'));
    console.log(`PASS ${name}: pagination, selection, highlight, note, bookmark, reflow, themes, restart, source link, exercises`);
    await context.close();
-  }catch(error){if(page){console.log('DIAGNOSTICS',JSON.stringify(await page.evaluate(()=>({records:localStorage.getItem('plekai.reader.v1.reader-test%40example.invalid'),iframes:document.querySelectorAll('iframe').length,text:document.body.innerText.slice(-2000)}))));for(const f of page.frames().slice(1)){console.log('FRAME',JSON.stringify(await f.evaluate(()=>({marks:document.querySelectorAll('mark').length,notes:document.querySelectorAll('.note-icon').length,progress:document.getElementById('progress')?.textContent,text:document.body.innerText.slice(-300)})).catch(e=>({error:e.message}))));}}if(page)await page.screenshot({path:`test-results/failed-${name}.png`});throw error;}finally{await browser.close();}
+  }catch(error){if(page){console.log('DIAGNOSTICS',JSON.stringify(await page.evaluate(()=>({records:localStorage.getItem('plekai.reader.v1.reader-test%40example.invalid'),iframes:document.querySelectorAll('iframe').length,inputs:[...document.querySelectorAll('textarea')].map(e=>({value:e.value,readOnly:e.readOnly,focused:document.activeElement===e})),text:document.body.innerText.slice(-2000)}))));for(const f of page.frames().slice(1)){console.log('FRAME',JSON.stringify(await f.evaluate(()=>({marks:document.querySelectorAll('mark').length,notes:document.querySelectorAll('.note-icon').length,progress:document.getElementById('progress')?.textContent,text:document.body.innerText.slice(-300)})).catch(e=>({error:e.message}))));}}if(page)await page.screenshot({path:`test-results/failed-${name}.png`});throw error;}finally{await browser.close();}
  }
 }finally{await new Promise(r=>server.close(r));}
