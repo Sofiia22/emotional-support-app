@@ -74,7 +74,7 @@ export const readerEngine = `function engine(initial) {
         doc.getElementById('progress-fill').style.width=((page+1)/total*100)+'%';
         send('position',{point:saved,page:page+1,pages:total,percent:(page+1)/total*100});
     }
-    function go(n){page=Math.max(0,Math.min(total-1,n));viewport.scrollLeft=0;pages.style.transform=\`translateX(\${-page*width}px)\`;requestAnimationFrame(progress);}
+    function go(n){const next=Math.max(0,Math.min(total-1,n));if(next!==page&&pages.style.transition!=='none'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){const sheet=doc.getElementById('page-turn');sheet.className='';void sheet.offsetWidth;sheet.className=next>page?'turn-forward':'turn-back';}page=next;viewport.scrollLeft=0;pages.style.transform=\`translateX(\${-page*width}px)\`;requestAnimationFrame(progress);}
     function jump(point){pages.style.transition='none';pages.style.transform='none';const r=rect(point);page=r?Math.floor(Math.max(0,r.left-pages.getBoundingClientRect().left)/width):0;go(page);requestAnimationFrame(()=>pages.style.transition='');}
     function layout(){
         doc.body.className=prefs.theme+(prefs.controlsHidden?' quiet':'');
@@ -200,7 +200,7 @@ export const readerEngine = `function engine(initial) {
         const leading=target.closest('[data-leading]')?.dataset.leading,theme=target.closest('[data-theme]')?.dataset.theme;
         if(leading){changePreferences({lineHeight:Number(leading)});return;}if(theme){changePreferences({theme});return;}
         const action=target.closest('[data-action]')?.getAttribute('data-action');
-        if(!action){if(!target.closest('aside')&&['more','settings','toc'].some(id=>!doc.getElementById(id).hidden)){closePanels();return;}const r=viewport.getBoundingClientRect();if(viewport.contains(target)&&!target.closest('button,mark,[data-decoration],input,textarea')&&!window.getSelection()?.toString()&&doc.getElementById('selection').hidden&&['more','settings','toc'].every(id=>doc.getElementById(id).hidden)&&Date.now()>(window.readerSwipedUntil??0)&&e.clientX>width*.3&&e.clientX<width*.7&&e.clientY>r.top+r.height*.3&&e.clientY<r.bottom-r.height*.3)changePreferences({controlsHidden:!prefs.controlsHidden});return;}
+        if(!action){if(!target.closest('aside')&&['more','settings','toc'].some(id=>!doc.getElementById(id).hidden)){closePanels();return;}const r=viewport.getBoundingClientRect();if(viewport.contains(target)&&!target.closest('button,mark,[data-decoration],input,textarea')&&!window.getSelection()?.toString()&&doc.getElementById('selection').hidden&&['more','settings','toc'].every(id=>doc.getElementById(id).hidden)&&Date.now()>(window.readerSwipedUntil??0)&&e.clientX>r.left+width*.3&&e.clientX<r.left+width*.7&&e.clientY>r.top+r.height*.3&&e.clientY<r.bottom-r.height*.3)changePreferences({controlsHidden:!prefs.controlsHidden});return;}
         if(['more','settings','toc'].includes(action)){togglePanel(action);return;}
         if (action === 'next')
             go(page + 1);

@@ -23,3 +23,7 @@ workbooks, articles and other text-based reading materials in Plekai.
 - Change this standard centrally only when the user requests a design revision.
   Validate both old and new materials with reader tests and Chromium/mobile WebKit,
   plus Expo Web/iOS/Android exports. Keep real-device QA limitations explicit.
+
+- Present text on a separate warm paper sheet with a subtle edge and stacked-page
+  shadow. Page navigation uses a directional paper-fold animation; reduced-motion
+  mode disables it. Keep this treatment shared by all future materials.
