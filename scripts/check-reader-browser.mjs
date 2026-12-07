@@ -17,12 +17,16 @@ try{
   try{
    const context=await browser.newContext({viewport,hasTouch:name!=='desktop'});page=await context.newPage();
    page.on('pageerror',e=>errors.push(name+': '+e.message));
-   await context.addInitScript(()=>{if(!localStorage.getItem('plekai.app-state.v1'))localStorage.setItem('plekai.app-state.v1',JSON.stringify({language:'uk',user:{email:'reader-test@example.invalid',name:'Тест читання'}}));});
+   await context.addInitScript(()=>{if(window.top!==window)return;if(!localStorage.getItem('plekai.app-state.v1'))localStorage.setItem('plekai.app-state.v1',JSON.stringify({language:'uk',user:{email:'reader-test@example.invalid',name:'Тест читання'}}));});
    await page.goto(url+'/workbooks');
    await page.getByRole('button',{name:'Відкрити книгу',exact:true}).first().click();
    const frame=page.frameLocator('iframe[title="Читання книги"]');
    await frame.locator('[data-block]').first().waitFor();
    await frame.locator('#progress').filter({hasText:/1 \/ \d+/}).waitFor();
+   const source=JSON.parse(await readFile('src/features/workbooks/workbooks.json','utf8'))[0];
+   const sourcePages=[...source.intro,...source.groups.flatMap(g=>[...g.intro,...g.steps.flatMap(s=>s.pages)]),...source.closing];
+   const rendered=await frame.locator('body').evaluate(()=>[...document.querySelectorAll('[data-block]')].map(el=>{const clone=el.cloneNode(true);clone.querySelectorAll('[data-decoration]').forEach(n=>n.remove());return clone.textContent;}));
+   assert.deepEqual(rendered,sourcePages.map(p=>p.text),'Reader markup retains every original text character');
    const initial=await frame.locator('#progress').innerText();assert.ok(Number(initial.match(/\/ (\d+)/)[1])>1,'Book is paginated');
    await frame.getByRole('button',{name:'Наступна сторінка',exact:true}).click();
    await frame.locator('#progress').filter({hasText:/2 \/ /}).waitFor();

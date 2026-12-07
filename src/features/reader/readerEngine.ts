@@ -31,11 +31,12 @@ export const readerEngine = `function engine(initial) {
         if(last)return {node:last,offset:last.textContent.length};
     }
     function rect(point) {
-        const p=locate(point);if(!p)return;
-        const length=p.node.textContent.length;
-        let offset=Math.min(p.offset,Math.max(0,length-1));
-        while(offset<length-1&&/\\s/.test(p.node.textContent[offset]))offset++;
-        const r=doc.createRange();r.setStart(p.node,offset);r.setEnd(p.node,Math.min(length,offset+1));
+        const source=blocks[blockIndexes.get(point.blockId)];if(!source)return;
+        let offset=Math.min(point.offset,Math.max(0,source.text.length-1));
+        while(offset<source.text.length-1&&/\\s/.test(source.text[offset]))offset++;
+        if(/\\s/.test(source.text[offset]??''))while(offset>0&&/\\s/.test(source.text[offset]))offset--;
+        const p=locate({blockId:point.blockId,offset});if(!p)return;
+        const r=doc.createRange();r.setStart(p.node,p.offset);r.setEnd(p.node,Math.min(p.node.textContent.length,p.offset+1));
         return Array.from(r.getClientRects()).find(v=>v.height>0&&v.width>0)??r.getBoundingClientRect();
     }
     function currentPoint() {
@@ -117,7 +118,13 @@ export const readerEngine = `function engine(initial) {
                     const a = cuts[i], z = cuts[i + 1];
                     const r = relevant.slice().reverse().find(r => r.kind === 'highlight' && (r.anchor.start.blockId !== b.id || r.anchor.start.offset <= a) && (r.anchor.end.blockId !== b.id || r.anchor.end.offset >= z));
                     const node = r ? doc.createElement('mark') : doc.createElement('span');
-                    node.textContent = b.text.slice(a, z);
+                    // Soft PDF line breaks reflow as spaces in CSS. Paragraph gaps retain
+                    // their exact original whitespace nodes, so anchor offsets never change.
+                    for(const part of b.text.slice(a,z).split(/(\\n[ \\t]*\\n(?:[ \\t]*\\n)*)/)) {
+                        if(!part)continue;
+                        if(/^\\n[ \\t]*\\n/.test(part)){const gap=doc.createElement('span');gap.className='paragraph-break';gap.textContent=part;node.append(gap);}
+                        else node.append(doc.createTextNode(part));
+                    }
                     if (r) {node.style.background=(colors[r.color??'yellow']+'80');node.dataset.record=r.id;}
                     p.append(node);appendNotes(z);
                 }
