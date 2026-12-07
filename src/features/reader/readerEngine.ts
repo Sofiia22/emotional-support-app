@@ -74,7 +74,30 @@ export const readerEngine = `function engine(initial) {
         doc.getElementById('progress-fill').style.width=((page+1)/total*100)+'%';
         send('position',{point:saved,page:page+1,pages:total,percent:(page+1)/total*100});
     }
-    function go(n){const next=Math.max(0,Math.min(total-1,n));if(next!==page&&pages.style.transition!=='none'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){const sheet=doc.getElementById('page-turn');sheet.className='';void sheet.offsetWidth;sheet.className=next>page?'turn-forward':'turn-back';}page=next;viewport.scrollLeft=0;pages.style.transform=\`translateX(\${-page*width}px)\`;requestAnimationFrame(progress);}
+    const turningSheet=doc.getElementById('page-turn');
+    function go(n){
+        const next=Math.max(0,Math.min(total-1,n));
+        const animate=next!==page&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        turningSheet.className='';
+        turningSheet.replaceChildren();
+        if(animate){
+            const outgoing=pages.cloneNode(true);
+            outgoing.removeAttribute('id');
+            outgoing.className='turning-text';
+            outgoing.style.transform='translateX('+(-page*width)+'px)';
+            turningSheet.append(outgoing);
+            void turningSheet.offsetWidth;
+            turningSheet.className=next>page?'turn-forward':'turn-back';
+        }
+        page=next;
+        viewport.scrollLeft=0;
+        pages.style.transform='translateX('+(-page*width)+'px)';
+        requestAnimationFrame(progress);
+    }
+    turningSheet.addEventListener('animationend',()=>{
+        turningSheet.className='';
+        turningSheet.replaceChildren();
+    });
     function jump(point){pages.style.transition='none';pages.style.transform='none';const r=rect(point);page=r?Math.floor(Math.max(0,r.left-pages.getBoundingClientRect().left)/width):0;go(page);requestAnimationFrame(()=>pages.style.transition='');}
     function layout(){
         doc.body.className=prefs.theme+(prefs.controlsHidden?' quiet':'');
