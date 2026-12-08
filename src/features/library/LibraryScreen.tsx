@@ -1,5 +1,10 @@
+import { BookCover } from "@/features/reader/BookshelfScreen";
+import { useReader } from "@/features/reader/ReaderProvider";
+import { EBookReader } from "@/features/reader/EBookReader";
+import { articleBook } from "@/features/reader/readerCatalog";
+import { useRouter, type Href } from "expo-router";
 import { useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { AppScaffold } from "@/components/layout/AppScaffold";
 import { AppText, SoftButton } from "@/components/ui";
@@ -8,6 +13,8 @@ import { useRequireUser } from "@/shared/navigation/useRequireUser";
 import { useApp } from "@/shared/state/AppProvider";
 
 export function LibraryScreen() {
+  const router = useRouter();
+  const reader = useReader();
   const { user } = useRequireUser();
   const { copy, language, favoriteArticleIds, toggleFavoriteArticle } = useApp();
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -25,6 +32,7 @@ export function LibraryScreen() {
 
   return (
     <AppScaffold active="library" title={copy.library.title} subtitle={copy.library.subtitle}>
+      <View style={{ marginBottom: 18, gap: 10 }}><SoftButton title={language === "en" ? "Interactive workbooks · Ukrainian" : language === "ru" ? "Интерактивные тетради · украинский" : "Книги та інтерактивні зошити"} onPress={() => router.push("/workbooks" as Href)} /><SoftButton title="Мої нотатки" variant="secondary" onPress={() => router.push("/reading-notes" as Href)} /></View>
       <View style={styles.filters}>
         <Pressable
           style={[styles.filter, !favoritesOnly && styles.filterActive]}
@@ -61,13 +69,10 @@ export function LibraryScreen() {
                 style={styles.articleCard}
                 onPress={() => setSelected(article)}
               >
-                <View style={[styles.articleIcon, { backgroundColor: article.color }]}>
-                  <AppText style={styles.articleGlyph}>{article.icon}</AppText>
-                </View>
+                <BookCover book={articleBook(article.id, language)!} />
                 <View style={styles.articleText}>
-                  <AppText style={styles.articleTitle}>{content.title}</AppText>
                   <AppText style={styles.articleSummary}>{content.summary}</AppText>
-                  <AppText style={styles.minutes}>{article.minutes} {copy.library.minutes} · {copy.library.read}</AppText>
+                  <AppText style={styles.minutes}>{Math.round(reader.data.positions[`article:${article.id}:${language}`]?.percent ?? 0)}% · {reader.data.positions[`article:${article.id}:${language}`] ? 'Продовжити читання' : copy.library.read}</AppText>
                 </View>
                 <Pressable
                   accessibilityRole="button"
@@ -92,36 +97,7 @@ export function LibraryScreen() {
         <AppText style={styles.disclaimerText}>{copy.library.disclaimer}</AppText>
       </View>
 
-      <Modal
-        transparent
-        animationType="slide"
-        visible={selected !== null}
-        onRequestClose={() => setSelected(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.readerCard}>
-            {selected ? (
-              <>
-                <ScrollView showsVerticalScrollIndicator={false}>
-                  <AppText style={styles.readerIcon}>{selected.icon}</AppText>
-                  <AppText style={styles.readerTitle}>{selected.content[language].title}</AppText>
-                  {selected.content[language].body.map((paragraph) => (
-                    <AppText key={paragraph} style={styles.paragraph}>{paragraph}</AppText>
-                  ))}
-                </ScrollView>
-                <View style={styles.readerActions}>
-                  <SoftButton
-                    title={favoriteArticleIds.includes(selected.id) ? copy.library.unfavorite : copy.library.favorite}
-                    variant="secondary"
-                    onPress={() => toggleFavoriteArticle(selected.id)}
-                  />
-                  <SoftButton title={copy.common.close} onPress={() => setSelected(null)} />
-                </View>
-              </>
-            ) : null}
-          </View>
-        </View>
-      </Modal>
+      {selected && <EBookReader book={articleBook(selected.id, language)!} onClose={() => setSelected(null)} />}
     </AppScaffold>
   );
 }
@@ -132,11 +108,11 @@ const styles = StyleSheet.create({
   filterActive: { backgroundColor: "#846356" },
   filterText: { fontSize: 11, fontWeight: "700", color: "#91766A" },
   filterTextActive: { color: "#FFFFFF" },
-  articleList: { gap: 11 },
-  articleCard: { padding: 15, borderRadius: 22, flexDirection: "row", alignItems: "center", gap: 13, backgroundColor: "rgba(255,255,255,0.8)", borderWidth: 1, borderColor: "rgba(173,131,116,0.13)" },
+  articleList: { gap: 24, flexDirection: "row", flexWrap: "wrap", justifyContent: "center" },
+  articleCard: { width: 260, padding: 0, gap: 10, marginBottom: 18 },
   articleIcon: { width: 48, height: 48, borderRadius: 17, alignItems: "center", justifyContent: "center" },
   articleGlyph: { fontSize: 22, color: "#795C50" },
-  articleText: { flex: 1 },
+  articleText: { paddingHorizontal: 8 },
   articleTitle: { fontFamily: "serif", fontSize: 17, fontWeight: "700", color: "#71564A" },
   articleSummary: { marginTop: 3, fontSize: 12, lineHeight: 17, color: "#9B8277" },
   minutes: { marginTop: 7, fontSize: 10, fontWeight: "700", color: "#A17C6D" },

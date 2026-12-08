@@ -41,3 +41,10 @@ example
 # generated native folders
 /ios
 /android
+
+# Reader verification outputs
+dist-reader/
+dist-ios/
+dist-android/
+test-results/
+.browser-tools/

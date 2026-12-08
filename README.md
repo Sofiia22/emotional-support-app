@@ -331,3 +331,35 @@ Plekei is an emotional wellbeing and self-reflection tool. It does not provide m
 - **Application:** Plekei
 - **Primary developer:** Sofiia Maksymchuk
 - **Development commenced:** Late June 2026
+
+
+### E-book reader and private reading space
+
+The Materials library opens articles and four workbooks in the shared `EBookReader`.
+The bookshelf is `/workbooks`; the searchable personal space is `/reading-notes`.
+Interactive exercises remain available through “Інтерактивні вправи”.
+
+- CSS column pagination, touch swipes, keyboard navigation, reduced-motion support,
+  responsive serif typography, three themes, font size 14–32, and hidden controls.
+- Real browser/WebView text selection, five marker colors, linked/standalone notes,
+  bookmarks, interactive contents, reading progress and source-position links.
+- Positions and ranges use immutable source block IDs and UTF-16 offsets, independent
+  of rendered page numbers. All 787 existing imported text pages remain verbatim.
+- AsyncStorage saves are ordered, isolated by the current local profile's normalized
+  email, and included in Settings export and clear. Save/load failures are visible;
+  incompatible data is never silently replaced. The app has local profiles rather
+  than server authentication, so these records are local, not encrypted cloud accounts.
+- Native builds include the document and all text offline. `npm run export:web`
+  also creates a service worker for offline production Web after its first successful
+  download (HTTPS or localhost required). Expo development mode does not install it.
+- iOS/Android use the Expo SDK 54-compatible `react-native-webview@13.15.0`.
+  Custom development builds need rebuilding after this dependency is added.
+- The existing source importer contains text, not the original PDF artwork. This
+  change preserves that text; it does not claim to reconstruct missing illustrations
+  or certify PDF-to-import completeness. The reader accepts embedded local images
+  through `EBookBlock.image` when original artwork is available.
+
+Validation: `npm run typecheck`, `npm run lint`, `npm test`, `npm run export:web`.
+CI additionally exports iOS/Android and tests Chromium and mobile WebKit selection,
+markers, autosaved notes, bookmarks, font reflow, themes, restart, source links,
+and continued access to exercises. Screenshots are attached to the workflow run.
