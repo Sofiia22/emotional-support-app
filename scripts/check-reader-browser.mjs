@@ -45,6 +45,18 @@ try{
    await frame.locator('#progress').filter({hasText:/1 \/ /}).waitFor();
    await frame.getByRole('button',{name:'Наступна сторінка',exact:true}).click();
    await frame.locator('#progress').filter({hasText:/2 \/ /}).waitFor();
+   const leftEdge = await frame.locator('.curl-edge.left').boundingBox();
+   await page.mouse.move(leftEdge.x+leftEdge.width/2,leftEdge.y+leftEdge.height/2);
+   await page.mouse.down();
+   await page.mouse.move(leftEdge.x+Math.max(125,(await frame.locator('#viewport').boundingBox()).width*.4),leftEdge.y+leftEdge.height/2);
+   await page.mouse.up();
+   await frame.locator('#progress').filter({hasText:/1 \/ /}).waitFor();
+   const nextButton=frame.getByRole('button',{name:'Наступна сторінка',exact:true});
+   await nextButton.click();
+   await nextButton.click();
+   await frame.locator('#progress').filter({hasText:/3 \/ /}).waitFor();
+   await frame.getByRole('button',{name:'Попередня сторінка',exact:true}).click();
+   await frame.locator('#progress').filter({hasText:/2 \/ /}).waitFor();
    await frame.locator('[data-action=bookmark]').click();
    await frame.locator('[data-action=settings]').first().click();
    await frame.locator('[data-action=larger]').click();

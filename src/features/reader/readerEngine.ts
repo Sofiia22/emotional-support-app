@@ -117,7 +117,7 @@ export const readerEngine = `function engine(initial, createPageCurl) {
                 finish(commit);
                 const pendingDirection=queuedDirection;
                 queuedDirection=undefined;
-                if(pendingDirection)stepPage(pendingDirection);
+                if(pendingDirection)requestAnimationFrame(()=>stepPage(pendingDirection));
             }
         }
         frame=requestAnimationFrame(tick);
@@ -160,6 +160,7 @@ export const readerEngine = `function engine(initial, createPageCurl) {
             if(e.button!==0||turn||gesture||target<0||target>=total||window.getSelection()?.toString())return;
             const y=e.clientY-viewport.getBoundingClientRect().top;
             gesture={id:e.pointerId,x:e.clientX,time:performance.now(),value:0,target,y};
+            e.preventDefault();
             edge.setPointerCapture(e.pointerId);
         });
         edge.addEventListener('pointermove',e=>{
@@ -196,7 +197,16 @@ export const readerEngine = `function engine(initial, createPageCurl) {
         requestAnimationFrame(()=>{total=Math.max(1,Math.ceil(pages.scrollWidth/width));if(saved)jump(saved);else go(page);});
     }
     function closePanels(except){for(const id of ['more','settings','toc'])if(id!==except)doc.getElementById(id).hidden=true;}
-    function togglePanel(id){const el=doc.getElementById(id),open=el.hidden;closePanels(id);el.hidden=!open;}
+    function togglePanel(id){
+        const panel=doc.getElementById(id);
+        const opening=panel.hidden;
+        closePanels(id);
+        if(opening){
+            window.getSelection()?.removeAllRanges();
+            doc.getElementById('selection').hidden=true;
+        }
+        panel.hidden=!opening;
+    }
     function changePreferences(patch){saved=currentPoint();prefs={...prefs,...patch};send('preferences',prefs);layout();}
     function sourceRuns(b,initialMode){
         const stops=new Set([0,b.text.length,...(b.layout?.paragraphStarts??[])]),kinds=new Map();let mode=initialMode;for(const region of b.layout?.columns??[])for(const span of region.spans){stops.add(span.start);stops.add(span.end);}
@@ -279,6 +289,7 @@ export const readerEngine = `function engine(initial, createPageCurl) {
         doc.getElementById('colors').append(btn);
     }
     doc.addEventListener('selectionchange',()=>{
+        if(gesture||turn||['more','settings','toc'].some(id=>!doc.getElementById(id).hidden))return;
         const selected=window.getSelection();if(!selected||selected.isCollapsed||!selected.rangeCount)return;const range=selected.getRangeAt(0),pieces=[];
         for(const el of pages.querySelectorAll('[data-source-start]')){
             if(!range.intersectsNode(el))continue;
