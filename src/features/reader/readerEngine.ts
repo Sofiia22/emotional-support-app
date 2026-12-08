@@ -83,8 +83,18 @@ export const readerEngine = `function engine(initial, createPageCurl) {
     }
     function preparePage() {
         cancelAnimationFrame(preparation);
-        curl.invalidate();
-        if(!reducedMotion.matches) preparation=requestAnimationFrame(()=>{if(!turn)curl.prepare();});
+        if(reducedMotion.matches)return;
+        const index=page;
+        curl.retain(index);
+        const nearby=[index,index+1,index-1].filter(candidate=>candidate>=0&&candidate<total);
+        function prepareNext(){
+            if(turn||page!==index)return;
+            const candidate=nearby.shift();
+            if(candidate===undefined)return;
+            curl.prepare(candidate,candidate-index);
+            if(nearby.length)preparation=requestAnimationFrame(prepareNext);
+        }
+        preparation=requestAnimationFrame(prepareNext);
     }
     function finish(commit) {
         cancelAnimationFrame(frame);
@@ -97,7 +107,7 @@ export const readerEngine = `function engine(initial, createPageCurl) {
         requestAnimationFrame(progress);
     }
     function startTurn(target, y) {
-        if(!curl.begin(Math.sign(target-page),y))return false;
+        if(!curl.begin(page,Math.sign(target-page),y))return false;
         turn={target, value:0};
         place(target);
         return true;
@@ -105,7 +115,7 @@ export const readerEngine = `function engine(initial, createPageCurl) {
     function settle(commit) {
         const active=turn;
         const from=active.value, to=commit?1:0;
-        const duration=Math.max(130,390*Math.abs(to-from));
+        const duration=Math.max(130,450*Math.abs(to-from));
         const start=performance.now();
         function tick(now){
             const t=Math.min(1,(now-start)/duration);
@@ -166,10 +176,10 @@ export const readerEngine = `function engine(initial, createPageCurl) {
         edge.addEventListener('pointermove',e=>{
             if(gesture?.id!==e.pointerId)return;
             const distance=direction*(gesture.x-e.clientX);
-            gesture.value=Math.max(0,Math.min(1,distance/(width*.83)));
+            gesture.value=Math.max(0,distance/width);
             if(!turn&&distance>3&&!reducedMotion.matches)startTurn(gesture.target,gesture.y);
             if(!turn)return;
-            turn.value=gesture.value;
+            turn.value=curl.dragProgress(distance);
             cancelAnimationFrame(frame);
             const y=e.clientY-viewport.getBoundingClientRect().top;
             frame=requestAnimationFrame(()=>{if(turn)curl.draw(turn.value,y);});
@@ -189,6 +199,7 @@ export const readerEngine = `function engine(initial, createPageCurl) {
         edge.addEventListener('lostpointercapture',end);
     }
     function layout(){
+        curl.invalidate();
         doc.body.className=prefs.theme+(prefs.controlsHidden?' quiet':'');
         viewport.style.top=(prefs.controlsHidden?30:doc.getElementById('top').offsetHeight+23)+'px';viewport.style.bottom=(prefs.controlsHidden?30:doc.getElementById('bottom').offsetHeight+20)+'px';
         width=viewport.clientWidth;pages.style.width=width+'px';pages.style.columnWidth=width+'px';pages.style.fontSize=prefs.fontSize+'px';pages.style.lineHeight=String(prefs.lineHeight??1.6);

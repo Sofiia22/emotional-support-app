@@ -1,6 +1,6 @@
 // Embedded in the same isolated document on all platforms.
 export const pageCurlScript = `function createPageCurl(viewport, pages, layer) {
-    const count = 24;
+    const count = 44;
     const strips = Array.from({length: count}, () => {
         const panel = document.createElement('div');
         panel.className = 'curl-panel';
@@ -12,14 +12,20 @@ export const pageCurlScript = `function createPageCurl(viewport, pages, layer) {
         layer.append(panel);
         return panel;
     });
-    let texture, width, height, direction, origin, paper;
+    const shadow = document.createElement('div');
+    shadow.className = 'curl-shadow';
+    layer.before(shadow);
+    shadow.hidden = true;
+    const textures = new Map();
+    let width, height, direction, origin, paper;
 
-    function prepare() {
+    function prepare(index, offset) {
+        if (textures.has(index)) return;
         width = viewport.clientWidth;
         height = viewport.clientHeight;
         if (!width || !height) return;
         const rect = viewport.getBoundingClientRect();
-        const left = rect.left + viewport.clientLeft, top = rect.top + viewport.clientTop;
+        const left = rect.left + viewport.clientLeft + offset * width, top = rect.top + viewport.clientTop;
         const canvas = document.createElement('canvas');
         const scale = Math.min(2, window.devicePixelRatio || 1);
         canvas.width = Math.ceil(width * scale);
@@ -78,11 +84,11 @@ export const pageCurlScript = `function createPageCurl(viewport, pages, layer) {
                 }
             }
         }
-        try { texture = canvas.toDataURL(); } catch { texture = undefined; }
+        try { textures.set(index, canvas.toDataURL()); } catch { /* A blocked image may taint the canvas. */ }
     }
 
-    function begin(dir, y) {
-        if (!texture) prepare();
+    function begin(index, dir, y) {
+        const texture = textures.get(index);
         if (!texture) return false;
         direction = dir;
         origin = Math.max(0, Math.min(height, y));
@@ -91,13 +97,14 @@ export const pageCurlScript = `function createPageCurl(viewport, pages, layer) {
         const step = width/count;
         strips.forEach((strip,i) => {
             const x=i*step;
-            strip.style.width=(step+.65)+'px';
-            strip.style.left=x+'px';
+            strip.style.width=(step+(i===count-1?0:.28))+'px';
+            strip.style.left='0';
             strip.firstChild.style.backgroundImage='url('+texture+')';
             strip.firstChild.style.backgroundSize=width+'px '+height+'px';
             strip.firstChild.style.backgroundPosition=(-x)+'px 0';
         });
         layer.hidden=false;
+        shadow.hidden=false;
         draw(0);
         return true;
     }
@@ -105,36 +112,64 @@ export const pageCurlScript = `function createPageCurl(viewport, pages, layer) {
     function draw(progress, y=origin) {
         origin = Math.max(0, Math.min(height, y));
         layer.style.perspectiveOrigin = '50% ' + origin + 'px';
-        viewport.style.setProperty('--curl-shadow', String(Math.sin(progress*Math.PI)*.17));
-        const radius = width*(.11+.06*Math.sin(progress*Math.PI));
-        const fold = width-(width+Math.PI*width*.15)*progress;
+        const radius = width*.15;
+        const fold = width*(1-1.24*progress);
         const step = width/count;
+        const shadowWidth = radius*2.4;
+        const crest = fold+radius;
+        const shadowX = direction===1?crest-shadowWidth/2:width-crest-shadowWidth/2;
+        shadow.style.width = shadowWidth+'px';
+        shadow.style.transform = 'translateX('+shadowX+'px)';
+        shadow.style.opacity = String(Math.sin(progress*Math.PI)*.28);
         const project = u => {
-            const d=u-fold;
-            if(d<=0)return [u,0];
-            const angle=Math.min(Math.PI,d/radius);
-            return [fold+radius*Math.sin(angle)-Math.max(0,d-Math.PI*radius),radius*(1-Math.cos(angle))];
+            const distance = u-fold;
+            if(distance<=0)return [u,0];
+            const angle=Math.min(Math.PI,distance/radius);
+            return [
+                fold+radius*Math.sin(angle)-Math.max(0,distance-Math.PI*radius),
+                radius*(1-Math.cos(angle))
+            ];
         };
+        // Adjacent strips share the same 3D edge. Scale each strip to its chord,
+        // so its texture reaches that edge even on the tightest part of the bend.
+        let [a,za]=project(direction===1?0:width);
         strips.forEach((strip,i) => {
-            const x=(i+.5)*step;
-            const u=direction===1?x:width-x;
-            const [a,za]=project(u-step/2);
-            const [b,zb]=project(u+step/2);
-            const projected=(a+b)/2;
-            const screen=direction===1?projected:width-projected;
-            const z=(za+zb)/2;
-            const angle=Math.atan2(zb-za,b-a);
-            const skew=(origin/height-.5)*z*.16;
-            strip.style.transform='translate3d('+(screen-x)+'px,'+skew+'px,'+z+'px) rotateY('+(-direction*angle)+'rad)';
-            strip.style.setProperty('--curl-ink',String(Math.sin(angle)*.29));
+            const x=(i+1)*step;
+            const [b,zb]=project(direction===1?x:width-x);
+            const screen=direction===1?a:width-a;
+            const dx=direction*(b-a), dz=zb-za;
+            const angle=Math.atan2(dz,dx);
+            const chord=Math.hypot(dx,dz)/step;
+            strip.style.transform='translate3d('+screen+'px,0,'+za+'px) rotateY('+(-angle)+'rad) scaleX('+chord+')';
+            strip.style.setProperty('--curl-ink',String(Math.abs(Math.sin(angle))*.23));
+            a=b;
+            za=zb;
         });
+    }
+
+    function dragProgress(distance) {
+        if (!width) return 0;
+        const radius=width*.15;
+        const travel=Math.max(0,distance);
+        if(travel===0)return 0;
+        // Invert the free edge's displacement so it follows the horizontal drag.
+        if(travel>=Math.PI*radius)return Math.min(1,(travel+Math.PI*radius)/(2*width*1.24));
+        let low=0, high=Math.PI;
+        for(let i=0;i<14;i++){
+            const angle=(low+high)/2;
+            if(radius*(angle-Math.sin(angle))<travel)low=angle;
+            else high=angle;
+        }
+        return radius*(low+high)/(2*width*1.24);
     }
 
     return {
         prepare,
         begin,
         draw,
-        invalidate(){texture=undefined;},
-        hide(){layer.hidden=true;viewport.style.removeProperty('--curl-shadow');}
+        dragProgress,
+        retain(index){for(const key of textures.keys())if(Math.abs(key-index)>1)textures.delete(key);},
+        invalidate(){textures.clear();},
+        hide(){layer.hidden=true;shadow.hidden=true;}
     };
 }`;

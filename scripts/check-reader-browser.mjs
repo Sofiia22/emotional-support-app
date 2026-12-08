@@ -34,6 +34,39 @@ try{
    assert.ok(await frame.locator('.soft-hyphen').count()>0,'Offline Ukrainian hyphenation markers are present');
    assert.equal(await frame.locator('.source-paragraph').first().evaluate(el=>getComputedStyle(el).textAlign),'justify');
    assert.ok((await frame.locator('#top').boundingBox()).height<90,'The top toolbar stays one row on mobile');assert.ok(Number(initial.match(/\/ (\d+)/)[1])>1,'Book is paginated');
+   const inspectCurl = () => frame.locator('#page-turn').evaluate(layer=>{
+    const strips=[...layer.querySelectorAll('.curl-panel')];
+    const matrices=strips.map(strip=>new DOMMatrix(getComputedStyle(strip).transform));
+    const step=layer.clientWidth/strips.length;
+    return {
+     count:strips.length,
+     depths:matrices.map(m=>m.m43),
+     maxGap:Math.max(...matrices.slice(1).map((m,i)=>Math.hypot(
+      matrices[i].m41+matrices[i].m11*step-m.m41,
+      matrices[i].m43+matrices[i].m13*step-m.m43
+     ))),
+     hasBack:matrices.some(m=>m.m11<0)
+    };
+   });
+   async function captureCurl(direction) {
+    const side=direction===1?'right':'left';
+    const box=await frame.locator('.curl-edge.'+side).boundingBox();
+    const width=(await frame.locator('#viewport').boundingBox()).width;
+    const x=box.x+box.width/2,y=box.y+box.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x-direction*width*.48,y,{steps:5});
+    await frame.locator('#page-turn').waitFor();
+    await frame.locator('#page-turn').evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const geometry=await inspectCurl();
+    assert.equal(geometry.count,44);
+    assert.ok(geometry.maxGap<.1,'Adjacent strips meet along the curved surface');
+    assert.ok(geometry.hasBack,'The paper turns far enough to show its back');
+    await page.screenshot({path:`test-results/reader-curl-${side}-${name}.png`});
+    await page.mouse.up();
+    await frame.locator('#page-turn').waitFor({state:'hidden'});
+    return geometry.depths;
+   }
    const edge = await frame.locator('.curl-edge.right').boundingBox();
    await page.mouse.move(edge.x+edge.width/2,edge.y+edge.height/2);
    await page.mouse.down();
@@ -45,11 +78,12 @@ try{
    await frame.locator('#progress').filter({hasText:/1 \/ /}).waitFor();
    await frame.getByRole('button',{name:'Наступна сторінка',exact:true}).click();
    await frame.locator('#progress').filter({hasText:/2 \/ /}).waitFor();
-   const leftEdge = await frame.locator('.curl-edge.left').boundingBox();
-   await page.mouse.move(leftEdge.x+leftEdge.width/2,leftEdge.y+leftEdge.height/2);
-   await page.mouse.down();
-   await page.mouse.move(leftEdge.x+Math.max(125,(await frame.locator('#viewport').boundingBox()).width*.4),leftEdge.y+leftEdge.height/2);
-   await page.mouse.up();
+   const backward=await captureCurl(-1);
+   await frame.locator('#progress').filter({hasText:/1 \/ /}).waitFor();
+   const forward=await captureCurl(1);
+   for(let i=1;i<forward.length;i++)assert.ok(Math.abs(forward[i]-backward[backward.length-i])<1,'Forward and backward curls mirror each other');
+   await frame.locator('#progress').filter({hasText:/2 \/ /}).waitFor();
+   await frame.getByRole('button',{name:'Попередня сторінка',exact:true}).click();
    await frame.locator('#progress').filter({hasText:/1 \/ /}).waitFor();
    const nextButton=frame.getByRole('button',{name:'Наступна сторінка',exact:true});
    await nextButton.click();
